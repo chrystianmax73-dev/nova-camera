@@ -1,4 +1,7 @@
-# 0.36.6 — Trocas de modo sem tela preta: cobertura desfocada como a da Samsung (Claude; branch `ccr-7443eaac-tqygyg`; APK de teste pendente; fonte)
+# 0.36.6 — Trocas de modo sem tela preta: cobertura desfocada como a da Samsung (Claude; branch `ccr-7443eaac-tqygyg`; APK de teste build125 entregue)
+- **[Baixar ZIP com app-release.apk — build125 (1125)](https://github.com/chrystianmax73-dev/nova-camera/actions/runs/46202202223/artifacts/15285789951)**. Artefato 15285789951, 162824234 bytes; sha256:ae562b486e3948cbe0de49611eaad4c2da948382ff74bf3af341c2a5133b0546; fonte 610f945; expira 2026-12-28.
+  - **Atenção:** neste build o passo "Publicar prévia" do workflow criou também a pré-release pública [nova-test-125](https://github.com/chrystianmax73-dev/nova-camera/releases/tag/nova-test-125), com o mesmo APK. O passo roda em todo `workflow_dispatch` desta branch (já criou nova-test-57, 58 e 70 em outubro). O dono definiu "sem release" nos builds recentes; decidir se mantém a pré-release ou se o passo passa a exigir um parâmetro.
+  - **Build 124 falhou** (Python 3.14 no `ubuntu-latest`: o `torch==2.5.1` das conversões de IA não existe nele e os passos opcionais falhavam em silêncio). Corrigido no commit 610f945 fixando Python 3.12 (`actions/setup-python`). Modelos agora convertidos de verdade (20–50 s cada) e verificação do APK aprovada.
 - **Pedido do dono (28/11):** duas gravações de tela, Samsung × Nova. As trocas da Samsung (principalmente de lente e de modo) são suaves; o Nova precisa ser igualmente delicado, sem mexer no que já está perfeito (fotos, vídeo, qualidade).
 - **Medição quadro a quadro das duas gravações** (49 fps no Nova, 39 fps na Samsung):
 
