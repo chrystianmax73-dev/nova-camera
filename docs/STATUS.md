@@ -1,3 +1,26 @@
+# 0.36.6 — Trocas de modo sem tela preta: cobertura desfocada como a da Samsung (Claude; branch `ccr-7443eaac-tqygyg`; APK de teste pendente; fonte)
+- **Pedido do dono (28/11):** duas gravações de tela, Samsung × Nova. As trocas da Samsung (principalmente de lente e de modo) são suaves; o Nova precisa ser igualmente delicado, sem mexer no que já está perfeito (fotos, vídeo, qualidade).
+- **Medição quadro a quadro das duas gravações** (49 fps no Nova, 39 fps na Samsung):
+
+| Momento | Nova | Samsung |
+|---|---|---|
+| Abrir o app | preto 989 ms | preto 963 ms (igual) |
+| **FOTO → VÍDEO** | **preto 514 ms** | imagem desfocada, sem preto |
+| **CINEMA → NOTURNO → PRO** | **preto 682 ms** | imagem desfocada, sem preto |
+| Trocas de lente no zoom | salto de brilho 0,062 | salto de brilho 0,058 (igual) |
+| Maior intervalo entre quadros no zoom | 150 ms (1 vez), demais ≤ 100 ms | 63 ms |
+
+- **Causa:** o app já tinha uma cobertura (`showTransition`: última imagem desfocada enquanto a câmera religa), mas ela dependia só de `PreviewView.getBitmap()`. Nas trocas de modo a cobertura não aparecia e a prévia nova ainda não tinha quadro. A causa exata (bitmap nulo ou preto) não dá para ver por gravação de tela.
+- **Feito (só interface; nada de captura ou processamento):**
+  - A cobertura tenta `getBitmap()`; se vier nulo ou preto, busca o quadro pelo leitor PixelCopy (o mesmo do QR e do texto, que funciona no aparelho) e cobre com a imagem desfocada. `core/CoverFrame.kt` decide o que é "preto".
+  - A cobertura não some com o "transmitindo" velho da sessão que acabou de parar. Ela espera a prévia nova (ou 350 ms).
+  - Cada tentativa vai para o registro de vídeo do Diagnóstico ("Transição: cobertura por getBitmap" ou "…leitor" ou "…sem cobertura") e mostra a causa no próximo teste.
+- **Não corrigido:** abrir o app tem ~1 s de preto, igual à Samsung. As pequenas pausas de zoom (≤ 150 ms) não são das trocas de modo e ficam para outra rodada.
+- **Mudou × não mexi:** mudou só a cobertura visual das trocas de modo, de aspecto e de câmera. Não mexi em foto, vídeo, HDR, zoom, lentes nem processamento.
+- **Testes:** `CoverFrameTest` (+3); 469 no total e lint aprovados. Nada testado no aparelho.
+
+---
+
 # 0.36.5 — Tela da câmera a 60 Hz; pesquisa de calor registrada (Claude; branch `claude/nova-interface`; APK de teste build123 entregue)
 - **[Baixar ZIP com app-release.apk — build123 (1123)](https://github.com/chrystianmax73-dev/nova-camera/actions/runs/39534537026/artifacts/12316639339)**. Artefato 12316639339, 162822673 bytes; sha256:531b5b15c2228b9832f6f97916468a01a66711f5805c2bf2f4113a2a2fba38a8; fonte ed9e271 (gatilho b3c7936, restaurado em 04b118c); expira 2026-11-20; sem release.
 - **Pedido do dono (21/10, à noite):** "veja e pesquise, para que fique otimizado".

@@ -621,6 +621,7 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         tracking.close()
         qrScanner?.close(); qrScanner = null
         palmShutter?.close(); palmShutter = null
+        coverReaderOrNull?.close(); coverReaderOrNull = null
         sceneWatcher?.close(); sceneWatcher = null
         textSpotter?.close(); textSpotter = null
         camera.release()
@@ -662,7 +663,10 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         previewFrame.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         root.addView(previewFrame, FrameLayout.LayoutParams(-1, -1))
         preview.previewStreamState.observe(this) { st ->
-            if (st == PreviewView.StreamState.STREAMING) hideTransition()
+            if (st == PreviewView.StreamState.IDLE) coverSawIdle = true
+            // O "transmitindo" velho da sessão que acabou de parar não pode descobrir a cobertura antes da hora.
+            if (st == PreviewView.StreamState.STREAMING &&
+                com.novacamera.s24.core.CoverFrame.mayHide(true, coverSawIdle, SystemClock.uptimeMillis() - coverShownAt)) hideTransition()
         }
 
         bottomScrim = View(this).apply {
@@ -1505,8 +1509,46 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
 
     // ------------------------------------------------------------------ transições
 
+    /**
+     * Cobre a prévia com a última imagem desfocada enquanto a câmera religa (como a Samsung). Vídeo do dono de
+     * 28/11: ao trocar de modo o Nova mostrava preto por 0,5–0,7 s, então a captura síncrona vinha nula ou
+     * preta. Agora: [PreviewView.getBitmap] só vale se tiver imagem; senão o leitor por PixelCopy (o mesmo do
+     * QR e do texto, que funciona neste aparelho) busca o quadro, e cada tentativa fica no registro de vídeo
+     * do Diagnóstico ("Transição: …") para o próximo teste mostrar a causa.
+     */
     private fun showTransition() {
-        val bmp: Bitmap = preview.bitmap ?: return
+        val generation = ++coverGeneration
+        coverShownAt = SystemClock.uptimeMillis()
+        coverSawIdle = false
+        val direct = runCatching { preview.bitmap }.getOrNull()
+        if (direct != null && !coverIsBlack(direct)) { presentCover(direct, "getBitmap"); return }
+        direct?.recycle()
+        val note = if (direct == null) "getBitmap nulo" else "getBitmap preto"
+        val started = coverReader.read { bmp, _ ->
+            when {
+                generation != coverGeneration -> bmp?.recycle()
+                bmp == null -> com.novacamera.s24.core.VideoLog.add(this, "Transição: $note; leitor sem quadro (sem cobertura)")
+                coverIsBlack(bmp) -> { bmp.recycle(); com.novacamera.s24.core.VideoLog.add(this, "Transição: $note; leitor também preto (cena escura ou superfície protegida)") }
+                else -> presentCover(bmp, "leitor ($note)")
+            }
+        }
+        if (!started) com.novacamera.s24.core.VideoLog.add(this, "Transição: $note; leitor ocupado (sem cobertura)")
+    }
+
+    private var coverReaderOrNull: com.novacamera.s24.camera.PreviewFrameReader? = null
+    private val coverReader get() = coverReaderOrNull ?: com.novacamera.s24.camera.PreviewFrameReader(preview, 720f).also { coverReaderOrNull = it }
+    private var coverGeneration = 0
+    private var coverShownAt = 0L
+    private var coverSawIdle = false
+
+    private fun coverIsBlack(bmp: Bitmap): Boolean {
+        val small = Bitmap.createScaledBitmap(bmp, 16, 16, true)
+        val px = IntArray(256).also { small.getPixels(it, 0, 16, 0, 0, 16, 16) }
+        if (small !== bmp) small.recycle()
+        return com.novacamera.s24.core.CoverFrame.isBlack(px)
+    }
+
+    private fun presentCover(bmp: Bitmap, source: String) {
         transitionImage.setImageBitmap(bmp)
         if (Build.VERSION.SDK_INT >= 31) {
             transitionImage.setRenderEffect(RenderEffect.createBlurEffect(dp(24f), dp(24f), Shader.TileMode.CLAMP))
@@ -1516,12 +1558,22 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         transitionImage.visibility = View.VISIBLE
         handler.removeCallbacks(transitionTimeout)
         handler.postDelayed(transitionTimeout, 1800)
+        // Prévia que nunca parou de "transmitir" (mesma sessão): libera depois do tempo mínimo.
+        handler.removeCallbacks(coverMaybeHide)
+        handler.postDelayed(coverMaybeHide, com.novacamera.s24.core.CoverFrame.MIN_SHOW_MS)
+        com.novacamera.s24.core.VideoLog.add(this, "Transição: cobertura por $source")
     }
 
     private val transitionTimeout = Runnable { hideTransition() }
 
+    private val coverMaybeHide = Runnable {
+        val streaming = preview.previewStreamState.value == PreviewView.StreamState.STREAMING
+        if (com.novacamera.s24.core.CoverFrame.mayHide(streaming, coverSawIdle, SystemClock.uptimeMillis() - coverShownAt)) hideTransition()
+    }
+
     private fun hideTransition() {
         if (transitionImage.visibility != View.VISIBLE) return
+        handler.removeCallbacks(coverMaybeHide)
         transitionImage.animate().alpha(0f).setDuration(220).setInterpolator(Nova.EASE).withEndAction {
             transitionImage.visibility = View.GONE
             transitionImage.setImageDrawable(null)
