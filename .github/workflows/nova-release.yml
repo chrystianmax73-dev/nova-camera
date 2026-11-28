@@ -17,6 +17,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # O ubuntu-latest passou para Python 3.14 (28/11): o torch==2.5.1 usado nas conversões de modelos de IA não
+      # existe nessa versão e os passos opcionais falhavam em silêncio, o APK saía sem os modelos e a verificação
+      # final reprovava. Os builds que funcionaram usavam 3.12.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
