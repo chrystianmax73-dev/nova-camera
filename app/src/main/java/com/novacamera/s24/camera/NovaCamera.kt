@@ -2277,6 +2277,11 @@ class NovaCamera(
                 latestStats?.iso, latestStats?.exposureNs, equivalent(zoomOnLens),
                 h != null && (h.powerSave || h.thermalStatus >= ThermalPolicy.MODERATE))
         if (autoNight) kind = JobKind.NIGHT
+        // Diagnóstico: o Noturno automático só não entrou porque o aparelho está quente ou em economia de energia.
+        if (!autoNight && settings.autoNightPhoto && kind == JobKind.PHOTO && mode == CaptureMode.FOTO && activeExtension == ExtensionMode.NONE &&
+            h != null && (h.powerSave || h.thermalStatus >= ThermalPolicy.MODERATE) &&
+            com.novacamera.s24.core.AutoNightPolicy.wanted(true, latestStats?.iso, latestStats?.exposureNs, equivalent(zoomOnLens), false))
+            captureNote = "Noturno automático em espera: aparelho quente ou economia de energia"
         var steps: List<Int> = when (kind) {
             JobKind.NIGHT -> {
                 val max = when {
@@ -2289,7 +2294,8 @@ class NovaCamera(
                 val stIso = st?.iso; val stExp = st?.exposureNs
                 if (max > 1 && c != null && c.manualSensor && stIso != null && stExp != null && activeExtension == ExtensionMode.NONE) {
                     val gyro = motion.rms()
-                    val limit = com.novacamera.s24.core.NightExposure.maxFrameNs(gyro, equivalent(zoomOnLens), c.opticalStabilization)
+                    val limit = com.novacamera.s24.core.NightExposure.maxFrameNs(gyro, equivalent(zoomOnLens), c.opticalStabilization,
+                        if (settings.nightLongFrames) com.novacamera.s24.core.NightExposure.LONG_BUDGET_PX else com.novacamera.s24.core.NightExposure.BLUR_BUDGET_PX)
                     nightPlan = com.novacamera.s24.core.NightExposure.plan(stIso, stExp,
                         c.isoRange?.lower ?: 50, c.isoRange?.upper ?: 3200, c.exposureRangeNs?.upper ?: limit,
                         limit, max, com.novacamera.s24.core.NightExposure.steady(gyro))

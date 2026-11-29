@@ -1,3 +1,15 @@
+# 0.37.1 — Noturno: quadros mais longos (teste) e aviso quando o Noturno automático fica em espera (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Opção nova **Configurações → "Noturno: quadros mais longos (teste)"**, desligada por padrão: orçamento de tremido do `NightExposure` de 2 px para 4 px (`LONG_BUDGET_PX`), ou seja, quadros até 2× mais longos com ISO menor quando o giroscópio e a OIS permitem. Nota na captura quando o Noturno automático não entra por calor/economia ("em espera"). |
+| **Não mexi** | Com a opção desligada o app é igual à 0.37.0. Foto sem Noturno, Pro, vídeo, HDR, Retrato, tom, trava de cor, trava de AWB. |
+
+- **Par de ar-condicionado (3×, 69 mm, f/2.4, luz normal):** Samsung 1/8 s e ISO 320; Nova 1/30 s e ISO 1020–1377 (três fotos com "detalhado", "contraste" e "Noturno automático" alternadas: exposição idêntica em todas). Brilho e cor iguais; a Nova tem o texto do adesivo ilegível e grão no teto. Isto contraria a decisão da 0.37.0 de não mexer na exposição por quadro (medida num caso de 5× no escuro).
+- **Noturno automático:** só entra com exposição >= 25 ms, ISO >= 800 na tele e aparelho **não quente** (`powerSave` ou térmico >= moderado). Carregando a ~41 °C ele fica em espera, o que explica as três fotos com a mesma exposição.
+- **Não verificado no aparelho.** Teste: aparelho frio (sem carregar), "Noturno automático na Foto" ligado, "quadros mais longos" ligado e desligado, mesma cena; a nota da captura traz tempo e ISO.
+- Testes: `NightExposureTest` (+1).
+
 # 0.37.0 — Noturno detalhado (teste): menos redução de ruído do ISP e 12 quadros na tele (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Mudou × não mexi | Detalhes |

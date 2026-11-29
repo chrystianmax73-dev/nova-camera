@@ -138,6 +138,9 @@ class SettingsActivity : NovaScreen() {
             "a Foto usa o motor do Noturno: exposição mais longa por quadro, menos ruído e o tom do Noturno. Segure firme " +
             "por 1–3 s. Nesses casos a Alta resolução não é usada (com ISO alto ela só amplia o ruído).",
             { settings.autoNightPhoto }, { settings.autoNightPhoto = it })
+        switch("Noturno: quadros mais longos (teste)", "Desligado por padrão. O Noturno (e o Noturno automático) pode usar quadros até 2× mais longos, com " +
+            "ISO menor e menos ruído, quando o aparelho está firme. Segure firme. A Samsung fotografou o ar-condicionado com 1/8 s e ISO 320; a Nova " +
+            "usava 1/30 s e ISO 1199.", { settings.nightLongFrames }, { settings.nightLongFrames = it })
         switch("Noturno detalhado (teste)", "Desligado por padrão. Na tele (3×/5×), o Noturno pede ao processador da Samsung menos limpeza de " +
             "ruído em cada quadro (que apaga textura) e junta 12 quadros em vez de 8: a fusão e a IA limpam o ruído. Demora ~1 s a mais; " +
             "segure firme. Compare a mesma cena com a opção ligada e desligada.",

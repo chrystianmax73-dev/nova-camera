@@ -83,4 +83,11 @@ class NightExposureTest {
         assertNull(NightExposure.plan(6400,40_000_000L,50,800,100_000_000L,100_000_000L,5))
     }
 
+
+    @Test fun quadrosMaisLongosDobramOTempoNaTele() {
+        val normal = NightExposure.maxFrameNs(0.02f, 3.1f, ois = true)
+        val longo = NightExposure.maxFrameNs(0.02f, 3.1f, ois = true, budgetPx = NightExposure.LONG_BUDGET_PX)
+        assertEquals(2.0, longo.toDouble() / normal, 0.05)
+        assertTrue(longo <= NightExposure.MAX_FRAME_NS)
+    }
 }
