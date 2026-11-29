@@ -259,8 +259,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publicar prévia no repositório privado
-        # Esta branch entrega APK para validação, sem criar releases automaticamente.
-        if: github.event_name != 'push' || github.ref_name != 'codex/video-estabilidade-0-20'
+        # Desligado a pedido do dono (29/11): o APK vai só como artefato da execução, sem criar pré-releases públicas.
+        # Para voltar a publicar, troque a linha abaixo pela condição anterior.
+        if: ${{ false }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
