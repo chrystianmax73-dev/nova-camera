@@ -490,6 +490,12 @@ object ProcessingQueue {
             }
             // Com aquecimento severo, a fusão multiquadro é pulada (um quadro só, processamento leve).
             val frames = if (h != null && h.thermalStatus >= ThermalPolicy.SEVERE) orderedFrames.take(1) else orderedFrames
+            // Noturno: guarda a cor do quadro de referência (meios-tons) para a trava de cor do acabamento.
+            if (job.kind == JobKind.NIGHT) runCatching {
+                com.novacamera.s24.core.imaging.ChromaAnchor.stats(Engine.preview(orig, 384).first)?.let {
+                    session.meta.setProperty(CHROMA_REF_KEY, it.encode()); job.trace?.mark("cor de referência R/G,B/G=${it.encode()}")
+                }
+            }
 
             // 2. Fusão (orientação do sensor), lendo os quadros por faixas.
             var base: Bitmap
@@ -670,6 +676,7 @@ object ProcessingQueue {
     }
 
     private const val AI_KEY = "ai"
+    private const val CHROMA_REF_KEY = "chromaRef"
     private const val AI_PENDING = "pending"
     /** A rede já rodou e a base foi regravada; falta só o acabamento e a troca na galeria. */
     private const val AI_BASE = "base"
@@ -1011,9 +1018,10 @@ object ProcessingQueue {
         var tone: com.novacamera.s24.core.imaging.Adaptive.Plan? = null
         var lowLight: com.novacamera.s24.core.imaging.Adaptive.Plan? = null
         var profile: com.novacamera.s24.core.imaging.Adaptive.Plan? = null
+        var chroma: FloatArray? = null
         var region: Engine.Region? = null
         val recorded get() = tone != null
-        fun at(region: Engine.Region) = RenderPlans().also { it.tone = tone; it.lowLight = lowLight; it.profile = profile; it.region = region }
+        fun at(region: Engine.Region) = RenderPlans().also { it.tone = tone; it.lowLight = lowLight; it.profile = profile; it.chroma = chroma; it.region = region }
     }
 
     fun render(session: Session, bmp: Bitmap, tone: Float, blur: Float, cancel: CancelToken, trace: com.novacamera.s24.core.PhotoTrace? = null,
@@ -1049,6 +1057,14 @@ object ProcessingQueue {
         // ISO alto: sombras sem manchas roxas/azuis de ruído de cor — antes do desfoque do retrato,
         // que transformaria essas manchas em "aquarela". Food fica com a cor que tem.
         if (kind != JobKind.FOOD) step("acabamento/crominância") { Engine.shadowChromaInPlace(bmp, session.meta.getProperty("nai.iso")?.toIntOrNull(), cancel) }
+        // Noturno: corrige a deriva de cor da fusão/limpeza em relação ao quadro de referência (limitada a ±15%).
+        if (kind == JobKind.NIGHT) step("acabamento/trava de cor") {
+            val gains = if (replay) plans?.chroma else com.novacamera.s24.core.imaging.ChromaAnchor.Stats.decode(session.meta.getProperty(CHROMA_REF_KEY))?.let { ref ->
+                com.novacamera.s24.core.imaging.ChromaAnchor.stats(Engine.preview(bmp, 384).first)?.let { com.novacamera.s24.core.imaging.ChromaAnchor.gains(ref, it) }
+            }.also { plans?.chroma = it }
+            if (gains != null && (gains[0] != 1f || gains[1] != 1f)) Engine.tilesInPlace(bmp, cancel, if (replay) region else null) { t, _, _, _, _, _, _ ->
+                com.novacamera.s24.core.imaging.ChromaAnchor.applyTile(t, gains) }
+        }
         // Perfil "Contraste": não no Noturno (tom do Noturno mantido por decisão do usuário) nem no Food.
         if (session.meta.getProperty("profile") == "contrast" && kind != JobKind.NIGHT && kind != JobKind.FOOD)
             step("acabamento/perfil") {

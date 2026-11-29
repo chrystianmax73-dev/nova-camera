@@ -1,3 +1,13 @@
+# 0.36.8 — Noturno: trava de cor (madeira rosada → cor do quadro de referência) (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Só o Noturno: `ChromaAnchor` (novo) mede R/G e B/G dos meios-tons do quadro de referência e do resultado e corrige a diferença (±15%, faixa morta de 3%, luminância preservada, altas luzes intactas). Referência guardada em `chromaRef` na sessão; aplicada no `render` depois da crominância das sombras. |
+| **Não mexi** | Foto, Pro, vídeo, HDR, Retrato, zoom, lentes; tom do Noturno (alvo 0,42), brilho, denoise e detalhe; nenhum balanço de branco novo. |
+
+- **Medido (mesa, 5×, ISO ~2050):** quadro de referência R/G 1,10 e B/G 0,90 (Samsung 1,12 e 0,82); Noturno saía 1,23 e 1,06. O tom do Noturno, rodado no computador sobre o quadro de referência, não muda a cor (1,10/0,90 → 1,11/0,89): o desvio nasce na fusão ou na limpeza de ruído, depois dela a trava corrige.
+- **Não verificado no aparelho** (o desvio de fato precisa ser confirmado numa foto nova). Não resolvido: brilho (mediana 0,25 contra 0,37 da Samsung; o tom do Noturno subtrai preto e escurece ~0,03) e detalhe fino. Testes: `ChromaAnchorTest` (+6).
+
 # 0.36.7 — Noturno/tele em pouca luz: sombras sem cor falsa e com um pouco de luz
 
 | Mudou × não mexi | Detalhes |
