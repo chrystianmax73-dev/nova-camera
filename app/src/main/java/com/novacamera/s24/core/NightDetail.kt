@@ -10,6 +10,16 @@ package com.novacamera.s24.core
 object NightDetail {
     const val EXTRA_FRAMES = 4
 
+    /**
+     * Ruído por quadro medido na 0.37.1 (foto da mesa, 5×): 0,0034 com a NR normal do ISP e ~0,0050 com a mínima (+45%),
+     * mesmo com 12 quadros contra 8 (a fusão reduz só ~22% mais). O sigma estimado pela fusão ficou praticamente igual nas
+     * duas capturas (2,2 e 3,0 níveis), então não acompanhou o ruído extra e sobrou grão. Multiplica o sigma da fusão.
+     */
+    const val SIGMA_SCALE = 1.4f
+
+    fun sigmaScale(enabled: Boolean, equivalentZoom: Float): Float =
+        if (enabled && equivalentZoom >= NightLensPolicy.MIN_ZOOM) SIGMA_SCALE else 1f
+
     fun frames(base: Int, enabled: Boolean, equivalentZoom: Float): Int =
         if (enabled && base > 1 && equivalentZoom >= NightLensPolicy.MIN_ZOOM) base + EXTRA_FRAMES else base
 

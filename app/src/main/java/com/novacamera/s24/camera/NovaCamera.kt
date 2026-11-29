@@ -2352,7 +2352,7 @@ class NovaCamera(
         val mirror = isFront && settings.mirrorFrontPhoto
         val frames = ArrayList<CapturedFrame>()
         val baseEv = appliedEv()
-        trace.mark("plano ${steps.size} quadros/outScale$outScale/SR$srFactor")
+        trace.mark("plano ${steps.size} quadros/outScale$outScale/SR$srFactor · exposição: ${nightPlan?.label ?: "automática do aparelho"} · quadros mais longos=${settings.nightLongFrames} · detalhado=${settings.nightDetail}")
         capturing = true
         stillLease.begin(SystemClock.uptimeMillis(), (nightPlan?.exposureNs ?: 0L)/1_000_000L,steps.size)
         activePhotoTrace=trace

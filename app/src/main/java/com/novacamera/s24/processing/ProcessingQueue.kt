@@ -232,6 +232,8 @@ object ProcessingQueue {
     @Volatile var aiDenoise = false
     /** Perfil de tom "Contraste" (preto firme e contraste local); fica gravado em cada sessão. */
     @Volatile var contrastProfile = false
+    /** Noturno detalhado (teste): a fusão tolera o ruído extra dos quadros com NR mínima do ISP ([com.novacamera.s24.core.NightDetail]). */
+    @Volatile var nightDetail = false
 
     val pending: Int get() = synchronized(queued) { queued.size } + (if (current != null) 1 else 0)
     fun canAccept() = pending < MAX_PENDING
@@ -535,6 +537,7 @@ object ProcessingQueue {
                     base = Bitmap.createBitmap(sources[0].width, sources[0].height, Bitmap.Config.ARGB_8888)
                     if (job.kind.merges) {
                         val rejected = Engine.mergeInto(sources, base, a, job.cancel, temporalNoise = temporalNoise,
+                            sigmaScale = if (job.kind == JobKind.NIGHT) com.novacamera.s24.core.NightDetail.sigmaScale(nightDetail, job.zoom) else 1f,
                             onNoise={job.trace?.mark("fusão: $it; ruído alinhamento=${a.noise} escala0..1 · por par=${a.pairNoise}")}) { progress(0.2f + 0.45f * it, "Reduzindo ruído") }
                         val n = a.usedFrames
                         job.trace?.mark("fusão temporal: usados=$n/${frames.size}, ruído alinhamento=${a.noise}, rejeição=$rejected, correlação=$temporalNoise, inseguro=${a.unsafe}")

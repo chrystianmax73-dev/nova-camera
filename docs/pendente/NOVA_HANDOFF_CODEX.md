@@ -1,3 +1,15 @@
+# 0.37.2 — Diagnóstico do plano de exposição do Noturno e fusão mais tolerante ao ruído extra do "Noturno detalhado" (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | (1) A linha "plano N quadros" do Diagnóstico passa a trazer a exposição planejada (quadros, tempo e ISO do `NightExposure`, ou "automática do aparelho"), "quadros mais longos" e "detalhado". (2) Com "Noturno detalhado" ligado, no Noturno com zoom >= 2,5×, o sigma da fusão é multiplicado por 1,4 (`NightDetail.SIGMA_SCALE`): a fusão aceita mais variação entre quadros e promedia mais o ruído extra. |
+| **Não mexi** | Com "Noturno detalhado" desligado o app é igual à 0.37.1. Tom e preto do Noturno, trava de cor, trava de AWB, Foto, Pro, vídeo, HDR, Retrato. |
+
+- **Medido na 0.37.1 (mesa, 5×, 8 quadros × 12 quadros com "detalhado"):** JPEG por quadro +24% (2,03 → 2,52 MB); ruído por quadro 0,0034 → ~0,0050 (+45%); sigma da fusão praticamente igual (2,2 e 3,0). A NR mínima do ISP **funcionou** (a conclusão anterior de "ignorada" vinha de um teste feito na 0.36.9). A cor ficou neutra (B/G 1,03 → 0,98), a textura da parede não subiu (0,0102 → 0,0091), grão e véu apareceram.
+- **Não mexi no preto:** o véu da foto da direita (p5 0,039 → 0,108) coincide com uma janela clara no quadro, que pode ser reflexo da lente e não do tom; sem evidência de que o tom causou, não alterei.
+- **Não verificado no aparelho.** Teste: mesma cena, "detalhado" ligado, comparar grão e textura com a foto de 12 quadros da 0.37.1.
+- Testes: `NightDetailTest` (+1).
+
 # 0.37.1 — Noturno: quadros mais longos (teste) e aviso quando o Noturno automático fica em espera (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Mudou × não mexi | Detalhes |

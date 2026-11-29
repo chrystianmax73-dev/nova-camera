@@ -546,6 +546,7 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         ProcessingQueue.keepOriginals = settings.keepOriginals
         ProcessingQueue.aiDenoise = settings.aiDenoise
         ProcessingQueue.contrastProfile = settings.contrastProfile
+        ProcessingQueue.nightDetail = settings.nightDetail
         startQr()
         startTextSpot()
         startPalm()

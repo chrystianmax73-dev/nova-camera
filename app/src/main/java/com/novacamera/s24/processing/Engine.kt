@@ -352,7 +352,7 @@ object Engine {
      * pixels confiáveis. Retorna a fração de pixels rejeitados.
      */
     fun mergeInto(frames: List<FrameSource>, out: Bitmap, a: Alignment, cancel: CancelToken, temporalNoise: Boolean = false,
-                  onNoise:((String)->Unit)?=null, progress: (Float) -> Unit): Float {
+                  sigmaScale: Float = 1f, onNoise:((String)->Unit)?=null, progress: (Float) -> Unit): Float {
         val w = out.width; val h = out.height
         val sw = min(w, 1024); val sh = min(h, 1024)
         val sx = (w - sw) / 2; val sy = (h - sh) / 2
@@ -360,8 +360,8 @@ object Engine {
         val used = frames.indices.filter { it > 0 && a.usable[it] }
         val spatial = Merge.estimateNoise(sample, sw, sh, correlated = temporalNoise)
         val temporal = Merge.temporalNoise(sample, used.take(2).map { k -> readAligned(frames[k], a, k, sx, sy, sw, sh, sample) })
-        val sigma = max(spatial, temporal)
-        onNoise?.invoke("sigma rejeição=$sigma níveis0..255 (espacial=$spatial, entre quadros=$temporal)")
+        val sigma = max(spatial, temporal) * sigmaScale
+        onNoise?.invoke("sigma rejeição=$sigma níveis0..255 (espacial=$spatial, entre quadros=$temporal" + if (sigmaScale != 1f) ", escala do Noturno detalhado=$sigmaScale)" else ")")
         var rejected = 0.0; var count = 0
         val total = tileCount(w, h)
         var done = 0

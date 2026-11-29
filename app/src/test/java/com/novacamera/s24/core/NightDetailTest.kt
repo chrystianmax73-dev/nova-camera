@@ -18,4 +18,10 @@ class NightDetailTest {
         assertNull(NightDetail.reductionMode(false, listOf(0, 1, 2, 3, 4)))
         assertNull(NightDetail.reductionMode(true, null))
     }
+
+    @Test fun fusaoMaisTolerantePeloRuidoExtraSoNaTeleComAOpcao() {
+        assertEquals(1.4f, NightDetail.sigmaScale(true, 5.06f), 0f)
+        assertEquals(1f, NightDetail.sigmaScale(false, 5.06f), 0f)
+        assertEquals(1f, NightDetail.sigmaScale(true, 1f), 0f)
+    }
 }
