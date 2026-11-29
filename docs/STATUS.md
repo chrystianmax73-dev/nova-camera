@@ -1,3 +1,12 @@
+# 0.36.7 — Noturno/tele em pouca luz: sombras sem cor falsa e com um pouco de luz
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | `ShadowChroma.strengthFor` (cheia a partir de ISO 2000) e `ToneParams.lowLightLift` (também levanta as sombras, até 0,5 EV), só com ISO >= 800 em cena escura. |
+| **Não mexi** | Foto com luz boa, vídeo, HDR, Retrato, zoom, lentes, alvo do Noturno (0,42) e denoise/detalhe. |
+
+- Não verificado no aparelho. Testes: `ShadowChromaTest` (+1).
+
 # 0.36.6 — Trocas de modo sem tela preta: cobertura desfocada como a da Samsung (Claude; branch `ccr-7443eaac-tqygyg`; APK de teste build125 entregue)
 - **[Baixar ZIP com app-release.apk — build125 (1125)](https://github.com/chrystianmax73-dev/nova-camera/actions/runs/46202202223/artifacts/15285789951)**. Artefato 15285789951, 162824234 bytes; sha256:ae562b486e3948cbe0de49611eaad4c2da948382ff74bf3af341c2a5133b0546; fonte 610f945; expira 2026-12-28.
   - **Atenção:** neste build o passo "Publicar prévia" do workflow criou também a pré-release pública [nova-test-125](https://github.com/chrystianmax73-dev/nova-camera/releases/tag/nova-test-125), com o mesmo APK. O passo roda em todo `workflow_dispatch` desta branch (já criou nova-test-57, 58 e 70 em outubro). O dono definiu "sem release" nos builds recentes; decidir se mantém a pré-release ou se o passo passa a exigir um parâmetro.

@@ -1,3 +1,12 @@
+# 0.36.7 — Noturno/tele em pouca luz: sombras sem cor falsa e com um pouco de luz
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | `ShadowChroma.strengthFor` (cheia a partir de ISO 2000) e `ToneParams.lowLightLift` (também levanta as sombras, até 0,5 EV), só com ISO >= 800 em cena escura. |
+| **Não mexi** | Foto com luz boa, vídeo, HDR, Retrato, zoom, lentes, alvo do Noturno (0,42) e denoise/detalhe. |
+
+- Não verificado no aparelho. Testes: `ShadowChromaTest` (+1).
+
 # Etapa 0.36.2 (Claude) — vídeo tele no escuro
 - **Feito:** `VideoTeleLight` segura 4,9× na 3× com pouca luz (via `lightZoom` em `sendZoom`, no bind e em `watchInitialZoom`).
 - **Proposta pendente, a decidir com o dono — "Vídeo noturno":**

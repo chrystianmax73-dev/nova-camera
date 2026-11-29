@@ -22,4 +22,13 @@ class ShadowChromaTest {
         ShadowChroma.applyTile(px, ShadowChroma.strengthFor(400))
         assertEquals(Px.argb(22, 8, 30), px[0])
     }
+
+    @Test fun mesaDaTele5xComIso2050FicaNeutra() {
+        // Sombra roxa medida na foto da mesa (B/G 1,81, luma ~0,03) a ISO 2056.
+        val px = intArrayOf(Px.argb(9, 6, 11))
+        ShadowChroma.applyTile(px, ShadowChroma.strengthFor(2056))
+        val d = px[0]
+        assertTrue("B/G deveria cair perto de 1: ${Px.r(d)},${Px.g(d)},${Px.b(d)}", Px.b(d).toFloat() / Px.g(d).coerceAtLeast(1) < 1.25f)
+        assertEquals(0.92f, ShadowChroma.strengthFor(3200), 0.001f)
+    }
 }
