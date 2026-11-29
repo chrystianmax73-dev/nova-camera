@@ -1,3 +1,14 @@
+# 0.36.9 — Noturno: trava o balanço de branco nos quadros da rajada (azulado vinha da câmera) (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Só o Noturno: nos quadros da rajada (AE desligado, ISO e tempo fixos) `CONTROL_AWB_LOCK=true`, no valor que a prévia (AE ligado) já convergiu. |
+| **Não mexi** | Foto, Pro, vídeo, HDR, Retrato, zoom, lentes; tom, brilho, denoise e detalhe; a trava de cor da 0.36.8 continua. |
+
+- **Diagnóstico da 0.36.8 (foto da mesa, Noturno 5×, 8 quadros):** "cor de referência R/G,B/G = 1,0345 / 1,2459". O quadro de referência já vem azulado da câmera (Pro de quadro único: 1,06 / 0,94; Samsung: 1,11 / 0,85). A trava de cor ancora na referência e por isso a 0.36.8 ficou mais azul (B/G dos meios-tons 1,09 → 1,20) com o vermelho corrigido (R/G 1,19 → 1,10). A hipótese "o desvio nasce na fusão" da 0.36.8 estava errada para esta captura.
+- **Hipótese desta versão (não provada):** com `AE_MODE_OFF` o AWB da câmera perde a referência; travar o AWB do valor convergido da prévia deve devolver a cor. Verificar com o próximo Diagnóstico ("cor de referência"): esperado B/G perto de 0,9.
+- Não verificado no aparelho.
+
 # 0.36.8 — Noturno: trava de cor (madeira rosada → cor do quadro de referência) (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Mudou × não mexi | Detalhes |

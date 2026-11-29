@@ -1794,6 +1794,10 @@ class NovaCamera(
             b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
             b.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, night.iso)
             b.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, night.exposureNs)
+            // Com AE desligado o balanço de branco da câmera perde a referência de luz: os quadros do Noturno saíam
+            // azulados (Diagnóstico 0.36.8: referência B/G 1,25; o Pro, de quadro único, 0,90; Samsung 0,82). Trava o
+            // AWB no valor que a prévia (com AE ligado) já convergiu.
+            if (c.awbLockAvailable) b.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
         } else if (m.manualExposure && c.manualSensor) {
             val iso = (m.iso ?: latestStats?.iso ?: 100).let { v -> c.isoRange?.let { v.coerceIn(it.lower, it.upper) } ?: v }
             val exp = (m.exposureNs ?: latestStats?.exposureNs ?: 16_666_666L)
