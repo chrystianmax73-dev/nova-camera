@@ -1,3 +1,15 @@
+# 0.37.0 — Noturno detalhado (teste): menos redução de ruído do ISP e 12 quadros na tele (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Opção nova **Configurações → "Noturno detalhado (teste)"**, desligada por padrão. Ligada, no Noturno com zoom ≥ 2,5×: `NOISE_REDUCTION_MODE_MINIMAL` nos quadros da rajada (quando a câmera anuncia; no S24 Ultra anuncia 0–4) e 12 quadros em vez de 8 (`NightDetail`). |
+| **Não mexi** | Com a opção desligada o app é igual à 0.36.9. Foto, Pro, vídeo, HDR, Retrato, tom, trava de cor (0.36.8) e trava de AWB (0.36.9). |
+
+- **Por que:** na foto da mesa (5×, 0.36.9) a alta frequência da parede é 0,0031 (1500 px) contra 0,0145 da Samsung: o ruído já é baixo, falta textura. A suspeita é a redução de ruído do ISP em cada JPEG (Hasinoff et al., HDR+: raw "contorna a redução de ruído espacial do ISP"). Mais quadros e exposição maior (propostos antes) só baixariam um ruído que já é baixo; por isso a exposição por quadro não mudou.
+- **Não provado:** o ISP da Samsung pode ignorar `NOISE_REDUCTION_MODE_MINIMAL` no JPEG. O teste é A/B no aparelho, mesma cena, opção ligada e desligada; a nota da captura traz "detalhado (NR mínima do ISP)".
+- **Risco:** mais ruído por quadro e ~1 s a mais de captura; 12 quadros usam mais memória na fusão (8 quadros: heap 182 MiB de 512).
+- Testes: `NightDetailTest` (+2).
+
 # 0.36.9 — Noturno: trava o balanço de branco nos quadros da rajada (azulado vinha da câmera) (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Mudou × não mexi | Detalhes |

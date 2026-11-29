@@ -138,6 +138,10 @@ class SettingsActivity : NovaScreen() {
             "a Foto usa o motor do Noturno: exposição mais longa por quadro, menos ruído e o tom do Noturno. Segure firme " +
             "por 1–3 s. Nesses casos a Alta resolução não é usada (com ISO alto ela só amplia o ruído).",
             { settings.autoNightPhoto }, { settings.autoNightPhoto = it })
+        switch("Noturno detalhado (teste)", "Desligado por padrão. Na tele (3×/5×), o Noturno pede ao processador da Samsung menos limpeza de " +
+            "ruído em cada quadro (que apaga textura) e junta 12 quadros em vez de 8: a fusão e a IA limpam o ruído. Demora ~1 s a mais; " +
+            "segure firme. Compare a mesma cena com a opção ligada e desligada.",
+            { settings.nightDetail }, { settings.nightDetail = it })
         switch("Super-resolução no zoom da tele", "Acima do zoom óptico (ex.: 10× na lente 5×), junta 8 quadros feitos na lente " +
             "sem recorte: detalhe real na ampliação, em vez do recorte de um quadro só. A prévia mostra a lente sem recorte " +
             "por um instante durante a rajada.", { settings.superRes }, { settings.superRes = it })

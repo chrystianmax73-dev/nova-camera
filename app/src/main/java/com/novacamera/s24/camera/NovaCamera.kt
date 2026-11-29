@@ -1798,6 +1798,11 @@ class NovaCamera(
             // azulados (Diagnóstico 0.36.8: referência B/G 1,25; o Pro, de quadro único, 0,90; Samsung 0,82). Trava o
             // AWB no valor que a prévia (com AE ligado) já convergiu.
             if (c.awbLockAvailable) b.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
+            // Noturno detalhado (teste): ISP com a menor redução de ruído por quadro; a fusão limpa o resto.
+            if (equivalent(zoomOnLens) >= com.novacamera.s24.core.NightLensPolicy.MIN_ZOOM)
+                com.novacamera.s24.core.NightDetail.reductionMode(settings.nightDetail, runCatching { Camera2CameraInfo.from(cam.cameraInfo)
+                    .getCameraCharacteristic(android.hardware.camera2.CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.toList() }.getOrNull())
+                    ?.let { b.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, it) }
         } else if (m.manualExposure && c.manualSensor) {
             val iso = (m.iso ?: latestStats?.iso ?: 100).let { v -> c.isoRange?.let { v.coerceIn(it.lower, it.upper) } ?: v }
             val exp = (m.exposureNs ?: latestStats?.exposureNs ?: 16_666_666L)
@@ -2277,7 +2282,7 @@ class NovaCamera(
                 val max = when {
                     h != null && h.thermalStatus >= ThermalPolicy.SEVERE -> 1
                     h != null && (h.powerSave || h.thermalStatus >= ThermalPolicy.MODERATE) -> 3
-                    else -> ModeResolver.nightFrames(equivalent(zoomOnLens))
+                    else -> com.novacamera.s24.core.NightDetail.frames(ModeResolver.nightFrames(equivalent(zoomOnLens)), settings.nightDetail, equivalent(zoomOnLens))
                 }
                 val st = latestStats
                 val c = caps
@@ -2291,7 +2296,8 @@ class NovaCamera(
                 }
                 val plan = nightPlan
                 if (plan != null) {
-                    captureNote = (if (autoNight) "Noturno automático: " else "Noturno: ") + plan.label
+                    captureNote = (if (autoNight) "Noturno automático: " else "Noturno: ") + plan.label +
+                        if (settings.nightDetail && equivalent(zoomOnLens) >= com.novacamera.s24.core.NightLensPolicy.MIN_ZOOM) " · detalhado (NR mínima do ISP)" else ""
                     List(plan.frames) { 0 }
                 } else {
                     val (n, note) = CaptureDecision.nightFrames(stIso, stExp, max)
