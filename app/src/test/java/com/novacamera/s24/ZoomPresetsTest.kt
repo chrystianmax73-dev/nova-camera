@@ -26,6 +26,13 @@ class ZoomPresetsTest {
     }
 
     @Test
+    fun collapsedRowStopsAtTenAndKeepsAtLeastOneStop() {
+        assertEquals(listOf(0.6f, 1f, 3f, 5f, 10f), ZoomPresets.collapsed(listOf(0.6f, 1f, 3f, 5f, 10f, 20f, 30f)))
+        assertEquals(listOf(1f, 3f), ZoomPresets.collapsed(listOf(1f, 3f)))
+        assertEquals(listOf(20f), ZoomPresets.collapsed(listOf(20f, 30f)))
+    }
+
+    @Test
     fun labels() {
         assertEquals("1×", ZoomPresets.label(1f))
         assertEquals("10×", ZoomPresets.label(10f))

@@ -696,7 +696,7 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         rawChip = TextChip(this).apply { text = "RAW"; setOnClickListener { toggleRaw() }; contentDescription = "Salvar RAW (DNG) junto do JPEG" }
         // Topo enxuto: flash à esquerda; formato do vídeo e ferramentas à direita. O centro fica livre
         // (câmera frontal do S24 no meio da tela). O resto foi para o painel de ferramentas.
-        toolsButton = icon(Icon.TOOLS) { if (toolsPanel.visibility == View.VISIBLE) hideTools() else showTools() }.apply {
+        toolsButton = icon(Icon.CHEVRON) { if (toolsPanel.visibility == View.VISIBLE) hideTools() else showTools() }.apply {
             background = Nova.pill(0x33000000, dp(24f))
         }
         flashButton.background = Nova.pill(0x33000000, dp(24f))
@@ -935,7 +935,7 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         }
         root.addView(sceneChip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { leftMargin = dpi(16) })
         root.addView(modeGrid, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { marginStart = dpi(12); marginEnd = dpi(12) })
-        root.addView(toolsPanel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { marginStart = dpi(12); marginEnd = dpi(12) })
+        root.addView(toolsPanel, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { marginStart = dpi(12); marginEnd = dpi(12) })
 
         idleOverlay = TextView(this).apply {
             text = "Câmera pausada para poupar bateria\n\nToque para continuar"
@@ -1473,7 +1473,7 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         (sceneChip.layoutParams as FrameLayout.LayoutParams).topMargin =
             (zoomBar.layoutParams as FrameLayout.LayoutParams).topMargin + (zoomBar.measuredHeight - dpi(28)) / 2
         (modeGrid.layoutParams as FrameLayout.LayoutParams).bottomMargin = h - bottomTop + dpi(4)
-        (toolsPanel.layoutParams as FrameLayout.LayoutParams).bottomMargin = h - bottomTop + dpi(4)
+        (toolsPanel.layoutParams as FrameLayout.LayoutParams).topMargin = topBarBottom + dpi(4)
         // Sem sobreposição no 4:3 o fundo já é escuro; em 16:9/tela cheia o degradê protege a legibilidade.
         bottomScrim.visibility = if (pTop + pHeight > h - bottom.measuredHeight - insetBottom) View.VISIBLE else View.GONE
         topBar.setBackgroundColor(if (aspect == AspectRatioOption.FULL) 0x59000000 else 0)
@@ -1604,8 +1604,9 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         hideGrid()
         updateTopBar()
         toolsPanel.alpha = 0f
-        toolsPanel.translationY = dp(16f)
+        toolsPanel.translationY = -dp(16f)
         toolsPanel.visibility = View.VISIBLE
+        toolsButton.icon = Icon.CHEVRON_UP
         zoomBar.animate().alpha(0f).setDuration(Nova.FAST).start()
         handler.removeCallbacks(hideLens); lensChip.visibility = View.GONE
         Haptics.tick(toolsButton)
@@ -1615,7 +1616,8 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
     private fun hideTools() {
         if (toolsPanel.visibility != View.VISIBLE) return
         zoomBar.animate().alpha(1f).setDuration(Nova.NORMAL).start()
-        toolsPanel.animate().alpha(0f).translationY(dp(12f)).setDuration(Nova.FAST).withEndAction { toolsPanel.visibility = View.GONE }.start()
+        toolsButton.icon = Icon.CHEVRON
+        toolsPanel.animate().alpha(0f).translationY(-dp(12f)).setDuration(Nova.FAST).withEndAction { toolsPanel.visibility = View.GONE }.start()
     }
 
     private fun showGrid() {

@@ -1,3 +1,12 @@
+# 0.38.0 — Visual de vidro: seta de opções no topo e zoom até 10× com régua até 30× (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | (1) O botão de ferramentas do topo virou uma **seta** (⌄/⌃). O painel agora abre **logo abaixo da barra do topo** (antes embaixo) e ficou translúcido. As ferramentas são as mesmas de antes. (2) A fileira de zoom mostra **0,6 a 10×**; **20× e 30×** só aparecem com **toque longo** na fileira (ou toque no último número com zoom já acima de 10×) e recolhem sozinhos em 3 s. Arrastar continua dando zoom contínuo. Fundo da fileira e da bolha ativa mais translúcidos. |
+| **Não mudou** | Os stops 20×/30× já existiam (`ZOOM_CANDIDATES`); só foram escondidos da fileira normal. Nada no processamento da foto. |
+| **Não feito** | Flash, Noturno, timer e proporção no topo (hoje timer e proporção estão no painel); desfoque real do fundo (a Android não oferece vidro fosco simples em View, usei só transparência); menu de vídeo no estilo novo. |
+| **Não verificado no aparelho** | Compilação e testes unitários passam (`ZoomPresetsTest` +1). Posição do painel com recorte de câmera/ proporções 1:1 e 16:9, toque longo na fileira e legibilidade da transparência precisam de teste visual. |
+
 # 0.37.2 — Diagnóstico do plano de exposição do Noturno e fusão mais tolerante ao ruído extra do "Noturno detalhado" (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Mudou × não mexi | Detalhes |

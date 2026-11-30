@@ -14,7 +14,7 @@ class NovaIconView(context: Context, icon: Icon) : View(context) {
     enum class Icon {
         FLASH_OFF, FLASH_AUTO, FLASH_ON, TIMER_OFF, TIMER_3, TIMER_10, SETTINGS, FLIP, PAUSE, RESUME, CLOSE,
         MODE_PRO, MODE_VIDEO_PRO, MODE_NIGHT, MODE_SLOWMO, MODE_PANORAMA, MODE_TIMELAPSE, MODE_FOOD, MODE_PORTRAIT_VIDEO,
-        TOOLS, MODES,
+        TOOLS, MODES, CHEVRON, CHEVRON_UP,
     }
 
     var icon: Icon = icon
@@ -55,6 +55,8 @@ class NovaIconView(context: Context, icon: Icon) : View(context) {
         Icon.CLOSE -> "Fechar"
         Icon.TOOLS -> "Ferramentas"
         Icon.MODES -> "Mais modos"
+        Icon.CHEVRON -> "Mais opções"
+        Icon.CHEVRON_UP -> "Fechar opções"
         else -> ""
     }
 
@@ -116,6 +118,8 @@ class NovaIconView(context: Context, icon: Icon) : View(context) {
             Icon.RESUME -> { fill.color = Nova.REC; canvas.drawCircle(12f, 12f, 6.5f, fill) }
             Icon.CLOSE -> { canvas.drawLine(6f, 6f, 18f, 18f, stroke); canvas.drawLine(18f, 6f, 6f, 18f, stroke) }
             Icon.TOOLS -> for (y in listOf(8f, 16f)) for (x in listOf(6f, 12f, 18f)) canvas.drawCircle(x, y, 1.7f, fill)
+            Icon.CHEVRON -> { path.reset(); path.moveTo(6f, 9.5f); path.lineTo(12f, 15.5f); path.lineTo(18f, 9.5f); canvas.drawPath(path, stroke) }
+            Icon.CHEVRON_UP -> { path.reset(); path.moveTo(6f, 15.5f); path.lineTo(12f, 9.5f); path.lineTo(18f, 15.5f); canvas.drawPath(path, stroke) }
             Icon.MODES -> for (y in listOf(4f, 13f)) for (x in listOf(4f, 13f)) { rect.set(x, y, x + 7f, y + 7f); canvas.drawRoundRect(rect, 2f, 2f, stroke) }
             Icon.MODE_PRO -> aperture(canvas)
             Icon.MODE_VIDEO_PRO -> {

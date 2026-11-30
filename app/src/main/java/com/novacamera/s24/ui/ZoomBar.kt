@@ -25,6 +25,20 @@ class ZoomBar(context: Context) : View(context) {
     var listener: Listener? = null
     var stops: List<Float> = listOf(1f)
         set(value) { field = value; requestLayout(); invalidate() }
+    /** Fileira expandida (toque longo) inclui 20× e 30×; recolhe sozinha depois de [COLLAPSE_MS]. */
+    private var expanded = false
+    private val shown get() = if (expanded) stops else ZoomPresets.collapsed(stops)
+    private var swallowUp = false
+    private val longPress = Runnable { swallowUp = true; setExpanded(true) }
+    private val collapse = Runnable { setExpanded(false) }
+    private fun setExpanded(value: Boolean) {
+        removeCallbacks(collapse)
+        if (value) postDelayed(collapse, COLLAPSE_MS)
+        if (expanded == value || stops.size == ZoomPresets.collapsed(stops).size) return
+        expanded = value
+        if (value) Haptics.tick(this)
+        requestLayout(); invalidate()
+    }
     var zoom = 1f
         set(value) { field = value; invalidate() }
     var orientation = 0
@@ -33,8 +47,8 @@ class ZoomBar(context: Context) : View(context) {
     private val item = dp(34f)
     private val gap = dp(4f)
     private val pad = dp(4f)
-    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000 }
-    private val activeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6142338.toInt() }
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x4D262628 }
+    private val activeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99505054.toInt() }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { fontFeatureSettings = "tnum"; textAlign = Paint.Align.CENTER; typeface = Nova.MEDIUM }
     private val rect = RectF()
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -48,7 +62,8 @@ class ZoomBar(context: Context) : View(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = (pad * 2 + stops.size * item + (stops.size - 1) * gap).toInt()
+        val n = shown.size
+        val w = (pad * 2 + n * item + (n - 1) * gap).toInt()
         setMeasuredDimension(w, (item + pad * 2).toInt())
     }
 
@@ -57,7 +72,7 @@ class ZoomBar(context: Context) : View(context) {
     /** Parada "dona" do zoom atual: a maior parada ≤ zoom (com tolerância). */
     private fun activeIndex(): Int {
         var idx = 0
-        stops.forEachIndexed { i, s -> if (zoom >= s * 0.97f) idx = i }
+        shown.forEachIndexed { i, s -> if (zoom >= s * 0.97f) idx = i }
         return idx
     }
 
@@ -66,7 +81,7 @@ class ZoomBar(context: Context) : View(context) {
         canvas.drawRoundRect(rect, height / 2f, height / 2f, bg)
         val active = activeIndex()
         val cy = height / 2f
-        stops.forEachIndexed { i, s ->
+        shown.forEachIndexed { i, s ->
             val cx = centerX(i)
             val isActive = i == active
             if (isActive) canvas.drawCircle(cx, cy, item / 2f, activeBg)
@@ -88,12 +103,17 @@ class ZoomBar(context: Context) : View(context) {
                 downX = event.x; dragging = false
                 lastStopIndex = activeIndex()
                 parent?.requestDisallowInterceptTouchEvent(true)
+                swallowUp = false
+                removeCallbacks(longPress)
+                if (!expanded && stops.size > shown.size) postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!dragging && abs(event.x - downX) > slop && stops.size > 1) dragging = true
+                if (!dragging && abs(event.x - downX) > slop && shown.size > 1) { dragging = true; removeCallbacks(longPress) }
                 if (dragging) {
-                    val f = ((event.x - centerX(0)) / (centerX(stops.size - 1) - centerX(0))).coerceIn(0f, 1f)
-                    val z = CameraMath.zoomForFraction(stops, f)
+                    val list = shown
+                    val f = ((event.x - centerX(0)) / (centerX(list.size - 1) - centerX(0))).coerceIn(0f, 1f)
+                    val z = CameraMath.zoomForFraction(list, f)
+                    if (expanded) setExpanded(true)
                     zoom = z
                     val idx = activeIndex()
                     if (idx != lastStopIndex) lastStopIndex = idx // o tique da parada vem do zoom real (MainActivity.onZoom)
@@ -101,19 +121,26 @@ class ZoomBar(context: Context) : View(context) {
                 }
             }
             MotionEvent.ACTION_UP -> {
+                removeCallbacks(longPress)
                 if (dragging) listener?.onDragEnd()
-                else {
-                    val i = ((event.x - pad) / (item + gap)).toInt().coerceIn(0, stops.size - 1)
+                else if (!swallowUp) {
+                    val list = shown
+                    val i = ((event.x - pad) / (item + gap)).toInt().coerceIn(0, list.size - 1)
+                    // Toque no último número com zoom já acima de 10×: abre a fileira até 30×.
+                    if (!expanded && i == list.size - 1 && zoom > ZoomPresets.MAIN_MAX + 0.5f && stops.size > list.size) { setExpanded(true); return true }
                     Haptics.tick(this)
                     performClick()
-                    listener?.onStop(stops[i])
+                    listener?.onStop(list[i])
+                    if (expanded) setExpanded(true)
                 }
                 dragging = false
             }
-            MotionEvent.ACTION_CANCEL -> { if (dragging) listener?.onDragEnd(); dragging = false }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); if (dragging) listener?.onDragEnd(); dragging = false }
         }
         return true
     }
 
     override fun performClick(): Boolean = super.performClick()
+
+    private companion object { const val COLLAPSE_MS = 3000L }
 }
