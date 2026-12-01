@@ -1,3 +1,13 @@
+# 0.38.4 — Resultado real do Camera2 na prévia, motivo do plano de exposição, IA no Noturno e conferência da galeria (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **1. Metadados Camera2** | O callback de sessão do CameraX só recebe o pedido repetido (prévia); o resultado do quadro STILL_CAPTURE do `ImageCapture` não chega a ele, por isso `Camera2 ISO/exposição=null` em todas as fotos. Agora o último resultado da prévia (`TotalCaptureResult`: ISO, exposição, focal, AF/AE/AWB e `LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID`) é guardado e usado como **reserva** quando não há resultado da foto, com origem rotulada "Camera2 prévia". **Não é o resultado do quadro**: a exposição real de cada quadro da rajada com AE ligado continua desconhecida. |
+| **2. Exposição** | Sem mudança de regra (o limite de tremido física a 5× a mão fica em ~20–40 ms, abaixo de 1,4× o AE). O Diagnóstico passa a dizer **por quê**: "tremido: limite=… ms, AE=… ms, giroscópio=… rad/s, OIS=…". Tom/preto **não alterados**: nas fotos de 5× do dono p1=0,024 e p5=0,031 (sem véu). |
+| **3. IA no Noturno** | O Noturno (e o pedido manual) roda o NAFNet com força mínima 75%, sem pular blocos limpos; a troca só exige que as bordas não caiam. Calor, economia, bateria e orçamento seguem interrompendo (com aviso no relatório). |
+| **4. Galeria** | `MediaWriter.verify` tenta 4 vezes (150/300/450 ms) antes de falhar e, se falhar, diz se a entrada existe, o tamanho e `IS_PENDING`. |
+| **Não verificado no aparelho** | Tudo. A hipótese do `FileNotFoundException` (atraso do provedor de mídia) não foi provada: o novo relatório separa "arquivo sumiu" de "ainda não abre". |
+
 # 0.38.3 — IA manual não é mais pulada por "foto limpa" e não carrega o modelo com o aparelho quente (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

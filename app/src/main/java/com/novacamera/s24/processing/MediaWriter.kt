@@ -43,11 +43,28 @@ object MediaWriter {
     }
 
     /** Relê o que ficou de fato no arquivo da galeria (descrição gravada e tamanho), para o diagnóstico. */
-    fun verify(resolver: ContentResolver, uri: Uri): String = runCatching {
-        val size = resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
-        val desc = resolver.openInputStream(uri)?.use { ExifInterface(it).getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION) }
-        "galeria conferida: ${if (desc?.startsWith("Nova") == true) "versão Nova" else "SEM marca Nova"} · ${size / 1024} KB · \"${desc?.take(60) ?: "sem descrição"}\""
-    }.getOrElse { "galeria não conferida: ${it.javaClass.simpleName}" }
+    fun verify(resolver: ContentResolver, uri: Uri): String {
+        var last: Throwable? = null
+        // O provedor de mídia pode demorar alguns ms para abrir uma entrada recém-liberada (IS_PENDING=0): tenta de novo.
+        for (attempt in 1..4) {
+            val r = runCatching {
+                val size = resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+                val desc = resolver.openInputStream(uri)?.use { ExifInterface(it).getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION) }
+                "galeria conferida: ${if (desc?.startsWith("Nova") == true) "versão Nova" else "SEM marca Nova"} · ${size / 1024} KB · \"${desc?.take(60) ?: "sem descrição"}\"" +
+                    if (attempt > 1) " · na tentativa $attempt" else ""
+            }
+            r.getOrNull()?.let { return it }
+            last = r.exceptionOrNull()
+            if (attempt < 4) runCatching { Thread.sleep(150L * attempt) }
+        }
+        // Falhou: diz se a entrada existe e o estado dela, para separar "arquivo sumiu" de "ainda não abre".
+        val row = runCatching {
+            resolver.query(uri, arrayOf(MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.IS_PENDING), null, null, null)?.use { c ->
+                if (c.moveToFirst()) "entrada existe (tamanho ${c.getLong(0) / 1024} KB, pendente=${c.getInt(1)})" else "entrada não existe"
+            } ?: "consulta sem resposta"
+        }.getOrElse { "consulta falhou: ${it.javaClass.simpleName}" }
+        return "galeria não conferida após 4 tentativas: ${last?.javaClass?.simpleName}: ${last?.message?.take(80)} · $row"
+    }
 
     private val EXIF_TAGS = listOf(
         ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED,

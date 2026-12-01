@@ -1913,12 +1913,23 @@ class NovaCamera(
     }
 
     @Volatile private var lowLightFpsWarned = false
+    @Volatile private var previewSensor: com.novacamera.s24.core.CaptureOptics.Sensor? = null
     private var lastSensorReportMs = 0L
     @Volatile private var previewOptics: Pair<String?, Float?> = null to null
 
     private fun progressCallback(generation:Long) = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(session:CameraCaptureSession,request:CaptureRequest,result:TotalCaptureResult) {
             if (generation!=watchGeneration || !previewProgress.frame(generation)) return
+            // O callback de sessão do CameraX só recebe o pedido repetido (prévia): o resultado do quadro de foto (STILL_CAPTURE)
+            // do ImageCapture não chega aqui (Diagnóstico 0.38.x: "Camera2 ISO/exposição=null"). Guarda o último resultado da
+            // prévia, com a lente física ativa e AF/AE/AWB reais, para o diagnóstico e o planejador (ISO/exposição da prévia).
+            result.get(CaptureResult.SENSOR_TIMESTAMP)?.let { ts ->
+                val reportedPhysical=result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+                val o=reportedPhysical?.let{result.physicalCameraResults[it]} ?: result
+                previewSensor=com.novacamera.s24.core.CaptureOptics.Sensor(ts,session.device.id,reportedPhysical,
+                    o.get(CaptureResult.LENS_FOCAL_LENGTH),o.get(CaptureResult.SENSOR_SENSITIVITY),o.get(CaptureResult.SENSOR_EXPOSURE_TIME),
+                    o.get(CaptureResult.CONTROL_AF_STATE),o.get(CaptureResult.CONTROL_AE_STATE),o.get(CaptureResult.CONTROL_AWB_STATE),fromPreview=true)
+            }
             if(request.get(CaptureRequest.CONTROL_CAPTURE_INTENT)==CaptureRequest.CONTROL_CAPTURE_INTENT_STILL_CAPTURE) {
                 val timestamp=result.get(CaptureResult.SENSOR_TIMESTAMP)
                 val reported=result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
@@ -2278,6 +2289,7 @@ class NovaCamera(
         val exposure = cam.cameraInfo.exposureState
         var captureNote: String? = null
         var nightPlan: com.novacamera.s24.core.NightExposure.Plan? = null
+        var nightWhy = ""
         // FOTO no escuro de verdade: captura e processa com o motor do Noturno (que não muda).
         val autoNight = kind == JobKind.PHOTO && mode == CaptureMode.FOTO && activeExtension == ExtensionMode.NONE &&
             caps?.manualSensor == true && com.novacamera.s24.core.AutoNightPolicy.wanted(settings.autoNightPhoto,
@@ -2303,6 +2315,7 @@ class NovaCamera(
                     val gyro = motion.rms()
                     val limit = com.novacamera.s24.core.NightExposure.maxFrameNs(gyro, equivalent(zoomOnLens), c.opticalStabilization,
                         if (settings.nightLongFrames) com.novacamera.s24.core.NightExposure.LONG_BUDGET_PX else com.novacamera.s24.core.NightExposure.BLUR_BUDGET_PX)
+                    nightWhy = " · tremido: limite=${limit / 1_000_000} ms, AE=${stExp / 1_000_000} ms, giroscópio=${gyro?.let { "%.3f".format(Locale.US, it) } ?: "n/d"} rad/s, OIS=${c.opticalStabilization}"
                     nightPlan = com.novacamera.s24.core.NightExposure.plan(stIso, stExp,
                         c.isoRange?.lower ?: 50, c.isoRange?.upper ?: 3200, c.exposureRangeNs?.upper ?: limit,
                         limit, max, com.novacamera.s24.core.NightExposure.steady(gyro))
@@ -2359,7 +2372,7 @@ class NovaCamera(
         val mirror = isFront && settings.mirrorFrontPhoto
         val frames = ArrayList<CapturedFrame>()
         val baseEv = appliedEv()
-        trace.mark("plano ${steps.size} quadros/outScale$outScale/SR$srFactor · exposição: ${nightPlan?.label ?: "automática do aparelho"} · quadros mais longos=${settings.nightLongFrames} · detalhado=${settings.nightDetail}")
+        trace.mark("plano ${steps.size} quadros/outScale$outScale/SR$srFactor · exposição: ${nightPlan?.label ?: "automática do aparelho"}$nightWhy · quadros mais longos=${settings.nightLongFrames} · detalhado=${settings.nightDetail}")
         capturing = true
         stillLease.begin(SystemClock.uptimeMillis(), (nightPlan?.exposureNs ?: 0L)/1_000_000L,steps.size)
         activePhotoTrace=trace
@@ -2419,7 +2432,7 @@ class NovaCamera(
                             val exif=androidx.exifinterface.media.ExifInterface(java.io.ByteArrayInputStream(snapshot.jpeg))
                             val jpegFocal=exif.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_FOCAL_LENGTH,0.0).toFloat().takeIf{it>0f}
                             val jpegEq=exif.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,0.0).toFloat().takeIf{it>0f}
-                            val sensor=synchronized(stillResults){stillResults.remove(imageTimestamp)}
+                            val sensor=synchronized(stillResults){stillResults.remove(imageTimestamp)} ?: previewSensor
                             val jpegIso=exif.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,0).takeIf{it>0}
                             val jpegExposureNs=exif.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME,0.0)
                                 .takeIf{it.isFinite() && it>0 && it<60}?.let{(it*1_000_000_000).toLong()}
