@@ -1,3 +1,13 @@
+# 0.38.3 — IA manual não é mais pulada por "foto limpa" e não carrega o modelo com o aparelho quente (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | (1) **"Refinar foto inteira com IA" (pedido manual):** força mínima 75% e sem pular blocos "limpos", mesmo que o estimador diga σ baixo; a troca só exige que as bordas não caiam (não exige mais queda do σ). (2) **Calor:** `NcnnDenoiser` confere térmico/economia **antes** de carregar o modelo (antes: 2 s e ~250 MiB de carga para desistir no 1º bloco). |
+| **Por quê** | Fotos do dono (0.38.2, 5×): grão de luminância visível (HF ≈ 2,7–3,4/255), mas σ dos 9 blocos dá mediana 0,33 (3 blocos pretos) e mesmo só os blocos claros ficam em 0,99–1,33, abaixo do corte 1,2. O estimador (laplaciano) mede ruído pixel a pixel e não vê grão manchado da fusão. Diagnóstico 0.38.2: "NAFNet fallback por custo/temperatura … carga=2034ms … blocos=0/16" com térmico=2. |
+| **Não mudou** | A IA **automática** continua usando o corte atual (1,2): ajustar sem ver o efeito do NAFNet nesse grão seria chute. Primeiro compare no aparelho a mesma foto com e sem o botão manual. O Noturno, o foco e a prévia da 0.38.2 não mudaram. |
+| **Achados do Diagnóstico 0.38.2** | AF `HOLD` funcionou (foco 0,55 D mantido em 5× e 10×); estado térmico 2 com bateria a 40,7 °C → Noturno em **3 quadros** e IA pulada, pela regra de calor. `quadros mais longos=false` nessa sessão. O plano de exposição do Noturno é nulo quando o limite de tremido (OIS ×4, a 5× ≈ 20–40 ms) fica abaixo de 1,4× do tempo do AE (41,6 ms): em mão a 5× ele não alonga o quadro; só alonga apoiado (giroscópio < 0,012 rad/s). |
+| **Não verificado** | Se o NAFNet melhora esse grão; `galeria não conferida: FileNotFoundException` (aparece em uma foto de cada diagnóstico; falta saber se a foto existe na galeria). |
+
 # 0.38.2 — Noturno na tele: foco mantido e prévia mais clara no escuro (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

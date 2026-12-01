@@ -15,7 +15,8 @@ object AiQuality {
     data class Stats(val noise: Float, val edges: Float)
 
     /** Força da rede pelo ruído (σ em níveis de 8 bits). 0 = já limpa, nada a fazer. */
-    fun strengthFor(noise: Float): Float = when {
+    fun strengthFor(noise: Float, manual: Boolean = false): Float = when {
+        manual -> maxOf(MANUAL_MIN_STRENGTH, strengthFor(noise))
         noise < TileNoise.CLEAN_SIGMA -> 0f
         noise < 3f -> 0.55f
         noise < 6f -> 0.75f
@@ -23,8 +24,11 @@ object AiQuality {
     }
 
     /** Ruído caiu de verdade e o contorno não perdeu mais que [MAX_EDGE_LOSS]. */
-    fun accept(before: Stats, after: Stats): Boolean =
-        after.noise <= before.noise * MAX_NOISE_RATIO && after.edges >= before.edges * (1f - MAX_EDGE_LOSS)
+    fun accept(before: Stats, after: Stats, requireNoiseDrop: Boolean = true): Boolean =
+        (!requireNoiseDrop || after.noise <= before.noise * MAX_NOISE_RATIO) && after.edges >= before.edges * (1f - MAX_EDGE_LOSS)
+
+    /** Pedido manual da IA: força mínima, mesmo que o estimador de ruído diga que a foto já está limpa. */
+    const val MANUAL_MIN_STRENGTH = 0.75f
 
     const val MAX_NOISE_RATIO = 0.9f
     const val MAX_EDGE_LOSS = 0.08f

@@ -136,6 +136,11 @@ object NcnnDenoiser {
                 "(medida há ${ago / 60_000} min; mede de novo após ${com.novacamera.s24.core.DenoiseSkip.HOLD_MS / 60_000} min)"
             return false
         }
+        // Quente ou em economia: nem carrega o modelo (Diagnóstico 0.38.2: 2 s e ~250 MiB de carga para desistir no 1º bloco).
+        if (!DenoisePolicy.allowed(ProcessingQueue.heat)) {
+            report = "IA em espera: aparelho quente ou em economia de energia (modelo não carregado)"
+            return false
+        }
         val reused = handle != 0L
         val pssBeforeKb = android.os.Debug.getPss()
         val heatBefore = ProcessingQueue.heat

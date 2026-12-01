@@ -774,15 +774,17 @@ object ProcessingQueue {
                 val budget = com.novacamera.s24.core.DenoisePolicy.MANUAL
                 // Mede antes, age na medida, prova depois ([AiQuality]); recusada, a galeria fica como está.
                 val before = aiStats(bmp!!)
-                val strength = com.novacamera.s24.core.imaging.AiQuality.strengthFor(before.noise)
+                // Pedido do usuário ("Refinar foto inteira com IA"): roda sempre. O estimador de ruído só vê ruído pixel a pixel
+                // e não enxerga o grão manchado da fusão (Diagnóstico 0.38.2: σ=0,3 numa foto com grão visível).
+                val strength = com.novacamera.s24.core.imaging.AiQuality.strengthFor(before.noise, manual)
                 if (strength <= 0f) skipReason = "IA dispensada: foto já limpa (ruído σ=${"%.1f".format(Locale.US, before.noise)})"
-                else if (!NcnnDenoiser.denoiseAuto(context, bmp!!, strength, token, budget) { refineFraction = 0.9f * it }) {
+                else if (!NcnnDenoiser.denoiseAuto(context, bmp!!, strength, token, budget, skipClean = !manual) { refineFraction = 0.9f * it }) {
                     skipReason = NcnnDenoiser.report; dirty = true
                 } else {
                     val after = aiStats(bmp!!)
                     val measured = "ruído σ ${"%.1f".format(Locale.US, before.noise)}→${"%.1f".format(Locale.US, after.noise)}, " +
                         "bordas ${"%.0f".format(Locale.US, before.edges)}→${"%.0f".format(Locale.US, after.edges)}, força ${(strength * 100).toInt()}%"
-                    if (!com.novacamera.s24.core.imaging.AiQuality.accept(before, after)) {
+                    if (!com.novacamera.s24.core.imaging.AiQuality.accept(before, after, requireNoiseDrop = !manual)) {
                         skipReason = "IA recusada pela validação ($measured); foto mantida · ${NcnnDenoiser.report}"; dirty = true
                     } else {
                         NcnnDenoiser.noteDecision("IA aceita ($measured) · ${NcnnDenoiser.report}")
