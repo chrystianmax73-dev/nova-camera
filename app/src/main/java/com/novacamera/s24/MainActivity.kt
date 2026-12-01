@@ -2203,12 +2203,12 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         if (uri != null) { lastSession = null; showMedia(uri, "image/jpeg", animate = true) }
     }
 
-    override fun onBurstProgress(done: Int, total: Int) = hint.show("Segure firme · $done/$total", 900)
+    override fun onBurstProgress(done: Int, total: Int) = hint.show("Segure firme", 900)
 
     override fun onProcessingQueued(kind: JobKind) {
         shutter.busy = false
         // Aviso breve (pedido do dono, 20/10): some sozinho; o anel da miniatura mostra o andamento.
-        hint.show("Em processamento", PROCESSING_HINT_MS)
+        hint.show("Aprimorando", PROCESSING_HINT_MS)
     }
 
     private fun onProcessingProgress(p: JobProgress) {

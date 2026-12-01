@@ -1,3 +1,11 @@
+# 0.38.1 — Menos texto técnico na captura e na Revisão (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | Aviso da rajada: "Segure firme" sem contagem (antes "3/8"). Aviso de espera: "Aprimorando" (antes "Em processamento"). Revisão: some a linha "8 de 8 quadros fundidos" (a nota continua gravada na foto), texto do botão da IA mais curto e sem "σ"; "IA dispensada: foto já limpa" vira "A IA não era necessária: a foto já está limpa." |
+| **Não mudou** | Nada no processamento. A tela de Revisão continua existindo (o zoom com IA na região mora nela); só o texto mudou. |
+| **Achados do vídeo do dono (30/11, 5× no escuro, Noturno)** | (1) A tele não focou ("perto ou escuro demais") e a câmera usou a lente automática: rótulo "Tele 3× · 61 mm eq." com zoom 5,1×, foto mole. (2) Prévia quase preta no 5×. (3) IA dispensada por ruído σ=0,3: o NAFNet reduz ruído, não devolve detalhe. (4) Cor da parede: prévia R/G 1,14 B/G 0,85; Revisão 0,81 / 0,99 (tela comprimida, aproximado). **Causas não confirmadas; falta o Diagnóstico dessa foto.** |
+
 # 0.38.0 — Visual de vidro: seta de opções no topo e zoom até 10× com régua até 30× (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |
