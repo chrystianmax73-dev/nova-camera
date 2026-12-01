@@ -19,7 +19,7 @@ object FocusPolicy {
 
     /** Rajada com mais quadros que isto na tele trava o foco antes (o AF contínuo pode "caçar" no meio). */
     const val TELE_FROM = 2.5f
-    const val NIGHT_WAIT_MS = 1200L
+    const val NIGHT_WAIT_MS = 2000L
     const val BURST_WAIT_MS = 700L
     /**
      * Escuro fora do Noturno (ISO ≥ 1600 ou ≥ 33 ms): o AF da tele leva mais para fechar. Diagnóstico 19/10
@@ -38,7 +38,7 @@ object FocusPolicy {
     fun beforeBurst(
         night: Boolean, frames: Int, equivalentZoom: Float, superRes: Boolean,
         userPoint: Boolean, afAtPoint: Boolean, locked: Boolean, manualFocus: Boolean, vendorExtension: Boolean,
-        /** AF contínuo parado e confirmado (PASSIVE_FOCUSED) e a lente aceita foco manual. Nunca no Noturno. */
+        /** AF contínuo parado e confirmado (PASSIVE_FOCUSED) e a lente aceita foco manual. */
         continuousSettled: Boolean = false,
         dark: Boolean = false,
     ): BeforeBurst {
@@ -51,7 +51,9 @@ object FocusPolicy {
         if (!needsLock) return none
         // Foto/Retrato sem toque: o centro pode ser a parede atrás do assunto (foto real 19/10, 5×: caixa
         // fora de foco, frascos no foco). Se o AF contínuo já assentou num assunto, mantém a lente ali.
-        return if (!night && continuousSettled) BeforeBurst(Target.HOLD, 0) else BeforeBurst(Target.CENTER, wait)
+        // No Noturno também: Diagnóstico 0.38.0 (5×, escuro): o AF já estava em PASSIVE_FOCUSED e o novo pedido ao centro
+        // reiniciava a busca, que não fechava em 1,2 s ("AF limite de espera"). Mantém o foco que o aparelho já tinha.
+        return if (continuousSettled) BeforeBurst(Target.HOLD, 0) else BeforeBurst(Target.CENTER, wait)
     }
 
     /** O enquadramento mudou o bastante para o ponto tocado não corresponder mais ao mesmo objeto. */

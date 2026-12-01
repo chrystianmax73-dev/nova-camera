@@ -1803,6 +1803,13 @@ class NovaCamera(
                 com.novacamera.s24.core.NightDetail.reductionMode(settings.nightDetail, runCatching { Camera2CameraInfo.from(cam.cameraInfo)
                     .getCameraCharacteristic(android.hardware.camera2.CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.toList() }.getOrNull())
                     ?.let { b.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, it) }
+        } else if (mode == CaptureMode.NOITE && !isFront) {
+            // Prévia do Noturno no escuro (vídeo do dono, 5×, f/3.4): quase preta com o AE a 30 fps. Deixa o AE usar
+            // até 15 fps (exposição de até ~66 ms) para a prévia e o AF verem mais luz. Só a prévia: a rajada tem a sua.
+            runCatching { Camera2CameraInfo.from(cam.cameraInfo).getCameraCharacteristic(
+                android.hardware.camera2.CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) }.getOrNull()
+                ?.firstOrNull { it.lower == 15 && it.upper == 30 }
+                ?.let { b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
         } else if (m.manualExposure && c.manualSensor) {
             val iso = (m.iso ?: latestStats?.iso ?: 100).let { v -> c.isoRange?.let { v.coerceIn(it.lower, it.upper) } ?: v }
             val exp = (m.exposureNs ?: latestStats?.exposureNs ?: 16_666_666L)
@@ -2546,7 +2553,7 @@ class NovaCamera(
             night = kind == JobKind.NIGHT && !autoNight, frames = steps.size, equivalentZoom = equivalent(zoomOnLens), superRes = srFactor > 1f,
             userPoint = userPointActive, afAtPoint = afAtPoint, locked = aeLocked,
             manualFocus = mode.isPro && manual.focusDiopters != null, vendorExtension = activeExtension != ExtensionMode.NONE,
-            continuousSettled = (mode == CaptureMode.FOTO || mode == CaptureMode.RETRATO) && caps?.manualFocus == true &&
+            continuousSettled = (mode == CaptureMode.FOTO || mode == CaptureMode.RETRATO || mode == CaptureMode.NOITE) && caps?.manualFocus == true &&
                 lastAfState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED && (latestStats?.focusDiopters ?: 0f) > 0f,
             dark = latestStats?.let { it.iso >= 1600 || it.exposureNs >= 33_000_000L } == true)
         trace.mark("AF antes: estado=${lastAfState} foco=${latestStats?.focusDiopters} D ponto=${userPointActive}/${afAtPoint}")

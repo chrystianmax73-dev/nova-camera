@@ -1,3 +1,12 @@
+# 0.38.2 — Noturno na tele: foco mantido e prévia mais clara no escuro (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | (1) **Foco:** no Noturno, se o AF contínuo já estava focado (PASSIVE_FOCUSED), a rajada mantém esse foco (`Target.HOLD`) em vez de pedir um novo foco ao centro. Se não estava, pede ao centro como antes, agora com limite de **2,0 s** (antes 1,2 s). (2) **Prévia:** no modo Noturno (traseira, AE ligado) o AE passa a poder usar a faixa de **15 a 30 fps**, o que permite exposição de prévia de até ~66 ms. |
+| **Por quê** | Diagnóstico 0.38.0 (2 fotos, 5×, escuro): "AF antes: estado=2 (focado)" e depois "AF solicitado CENTER limite1200ms → AF limite de espera": o novo pedido reiniciava a busca e não fechava a tempo. Vídeo de tela do dono: prévia quase preta no 5× e depois "A tele não focou… usa a lente automática". |
+| **Não verificado no aparelho** | Não sei se o Samsung respeita a faixa 15–30 fps na prévia, nem quanto clareia. Não sei se manter o foco antigo acerta o assunto quando o AF contínuo focou em outro objeto. A fusão, a cor e o tom não mudaram. `FocusPolicyTest` atualizado. |
+| **Ainda aberto** | A cor da foto difere da prévia (R/G de referência 1,14 e 0,88 em duas fotos da mesma cena); o AWB entre disparos varia. Sem correção nesta versão. |
+
 # 0.38.1 — Menos texto técnico na captura e na Revisão (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |
