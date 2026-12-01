@@ -1043,8 +1043,12 @@ object ProcessingQueue {
         else Engine.planTone(bmp, kind.tone, session.zoom) }.also { plans?.tone = it }
         // Tele (3×/5×/10×): detalhe fino antes do tom (o tom não realça o que foi recuperado). Também no
         // HDR e no Retrato (foto real: cacto 5× pelo HDR saía sem o realce). Noturno não (ruído).
+        // Noturno na tele (≥ 2,5×) também: o realce é só de luminância, preso à vizinhança 3×3 e com portão de ruído; aqui o portão
+        // sobe (×1,6) porque o grão manchado da fusão passa despercebido pelo estimador (Diagnóstico 0.38.2).
         if (kind == JobKind.PHOTO || kind == JobKind.ZOOM || kind == JobKind.HDR || kind == JobKind.PORTRAIT)
             step("acabamento/detalhes") { Engine.detailInPlace(bmp, session.zoom, cancel) }
+        else if (kind == JobKind.NIGHT && session.zoom >= com.novacamera.s24.core.NightLensPolicy.MIN_ZOOM)
+            step("acabamento/detalhes") { Engine.detailInPlace(bmp, session.zoom, cancel, sigmaScale = 1.6f) }
         step("acabamento/tons") { Engine.toneInPlace(bmp, plan, tone, kind == JobKind.FOOD, cancel, if (replay) region else null) { progress(0.5f * it) } }
         // Pouca luz na foto comum (o Noturno tem o próprio clareamento; Food fica como está).
         if (kind == JobKind.PHOTO || kind == JobKind.ZOOM || kind == JobKind.HDR || kind == JobKind.PORTRAIT)

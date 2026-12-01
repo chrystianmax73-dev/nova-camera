@@ -796,13 +796,13 @@ object Engine {
      * Detalhe fino da tele ([com.novacamera.s24.core.imaging.Detail]), em faixas com margem de 2
      * linhas (a vizinhança do desfoque não "vê" a borda da faixa). Devolve a fração alterada.
      */
-    fun detailInPlace(bmp: Bitmap, zoom: Float, cancel: CancelToken): Float {
+    fun detailInPlace(bmp: Bitmap, zoom: Float, cancel: CancelToken, sigmaScale: Float = 1f): Float {
         val amount = com.novacamera.s24.core.imaging.Detail.amountFor(zoom)
         if (amount <= 0f) return 0f
         val w = bmp.width; val h = bmp.height
         val (pw, ph) = (min(w, 1024)) to (min(h, 1024))
         val probe = IntArray(pw * ph).also { bmp.getPixels(it, 0, pw, (w - pw) / 2, (h - ph) / 2, pw, ph) }
-        val sigma = com.novacamera.s24.core.imaging.Detail.noiseSigma(probe, pw, ph)
+        val sigma = com.novacamera.s24.core.imaging.Detail.noiseSigma(probe, pw, ph) * sigmaScale
         val band = 256; val margin = 3
         var changed = 0L
         var y0 = 0

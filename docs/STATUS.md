@@ -1,3 +1,12 @@
+# 0.38.7 — Realce de detalhe no Noturno da tele e "Noturno detalhado" ligado por padrão (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | (1) O acabamento do Noturno com zoom ≥ 2,5× passa a aplicar `acabamento/detalhes` (`Detail.applyBand`: só luminância, preso ao mín/máx 3×3, portão de ruído), com o portão de ruído ×1,6. Antes o Noturno não tinha essa etapa ("Noturno não (ruído)"): os Diagnósticos mostram plano tonal, tons, crominância, trava de cor e estilo, sem "detalhes". Intensidade do `Detail.amountFor`: 0,3 (3×), 0,4 (5×), 0,6 (10×). (2) `night_detail` passa a vir **ligado** por padrão (NR mínima do ISP + 12 quadros). Quem já gravou a opção desligada continua desligado. |
+| **Por quê** | Fotos do dono (01/12, com luz, 5×): nítidas, mas sem a textura da Samsung. Medida nas duas fotos: variância do laplaciano na parede 37,4 → 28,5 entre uma e outra (enquadramentos parecidos, não idênticos). Nos Diagnósticos 0.38.2/0.38.4 as duas opções (`detalhado`, `quadros mais longos`) estavam **desligadas**. |
+| **Limite** | É realce de contraste fino do que já existe. Não devolve informação que o ISP do aparelho apagou no JPEG de cada quadro; só a fusão em RAW pode atacar isso. |
+| **Não verificado** | Quanto acrescenta em foto real; se amplifica grão no escuro (por isso o portão ×1,6). |
+
 # 0.38.6 — Prévia do Noturno clareada no escuro na tele fixada (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

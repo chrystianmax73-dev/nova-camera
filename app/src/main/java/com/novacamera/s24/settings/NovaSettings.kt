@@ -65,7 +65,7 @@ class NovaSettings(context: Context) {
     /** Teste: Noturno na tele com menos redução de ruído do ISP e 4 quadros a mais (ver [com.novacamera.s24.core.NightDetail]). */
     /** Teste: Noturno com tempo por quadro até 2× maior (ISO menor), quando o aparelho está firme. */
     var nightLongFrames get() = bool("night_long_frames", false); set(v) = put("night_long_frames", v)
-    var nightDetail get() = bool("night_detail", false); set(v) = put("night_detail", v)
+    var nightDetail get() = bool("night_detail", true); set(v) = put("night_detail", v)
     /** Guarda o original sem processamento em "Nova Camera/Originais". */
     var keepOriginals get() = bool("keep_originals", false); set(v) = put("keep_originals", v)
     /**
