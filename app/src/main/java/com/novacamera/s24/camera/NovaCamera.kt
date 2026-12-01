@@ -2340,7 +2340,7 @@ class NovaCamera(
                 if (max > 1 && c != null && c.manualSensor && stIso != null && stExp != null && activeExtension == ExtensionMode.NONE) {
                     val gyro = motion.rms()
                     val limit = com.novacamera.s24.core.NightExposure.maxFrameNs(gyro, equivalent(zoomOnLens), c.opticalStabilization,
-                        if (settings.nightLongFrames) com.novacamera.s24.core.NightExposure.LONG_BUDGET_PX else com.novacamera.s24.core.NightExposure.BLUR_BUDGET_PX)
+                        com.novacamera.s24.core.NightExposure.budgetFor(settings.nightLongFrames, gyro))
                     nightWhy = " · tremido: limite=${limit / 1_000_000} ms, AE=${stExp / 1_000_000} ms, giroscópio=${gyro?.let { "%.3f".format(Locale.US, it) } ?: "n/d"} rad/s, OIS=${c.opticalStabilization}"
                     nightPlan = com.novacamera.s24.core.NightExposure.plan(stIso, stExp,
                         c.isoRange?.lower ?: 50, c.isoRange?.upper ?: 3200, c.exposureRangeNs?.upper ?: limit,

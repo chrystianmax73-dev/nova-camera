@@ -1,3 +1,12 @@
+# 0.38.12 — Quadro do Noturno não passa do que a mão aguenta (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Correção do próprio registro** | A primeira versão deste item culpava "quadros mais longos". O dono avisou que essa opção, a "detalhado" e o "Noturno automático" estavam **desligados** (captura de Configurações). Então o quadro de 1/8 s veio do planejador **padrão**. |
+| **Evidência (fotos do dono, 01/12, 1×, a mesma mesa)** | Normal na mão, 1/14 s ISO 410: energia de bordas 35,2, texto legível. Noturno **na mão**, 1/8 s ISO 1024: **26,4** (−25%), texto ilegível. Noturno **apoiado**, 1/8 s ISO 284: **35,0**, legível. Com o orçamento de tremido antigo (2 px, OIS×4, giroscópio ~0,025) o limite a 1× dá ~123 ms = 1/8 s: é o que o planejador escolheu. |
+| **Mudou** | (1) `BLUR_BUDGET_PX` 2 → **1,2** (na mão: ~75–90 ms a 1×). (2) `budgetFor(longFrames, gyro)`: na mão sempre 1,2; apoiado 2 (padrão, quadros até 1 s) ou 4 (opção "mais longos"). (3) **Quadro curto:** quando o limite de tremido fica abaixo de 70% do tempo do AE (5× na mão: limite 12 ms, AE 41,6 ms), o plano usa quadros mais curtos (não menos que metade do AE), o ISO sobe até o máximo do sensor, e usa o máximo de quadros; se perder mais de 40% da luz, mantém o AE. Testes: `NightExposureTest` ajustado (3 expectativas do ajuste antigo) e `NightExposureLongFramesTest` (+5). |
+| **Não verificado** | Se a foto na mão fica tão nítida quanto a do modo normal; se o quadro curto a 5× rende mais que o de 41 ms (mais ruído por quadro, a fusão e a IA compensam?). Tudo vem de uma comparação de duas cenas. |
+
 # 0.38.11 — Faixa de 15–30 fps do Noturno só na prévia, não na rajada (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

@@ -14,8 +14,10 @@ class NightExposureTest {
     @Test fun quartoEscuro_trocaIsoAltoPorTempoLongo() {
         // Caso real: 1/24 s, ISO 6539 na principal com OIS, na mão.
         val p = NightExposure.plan(6539, 41_666_666L, 50, 12800, 30_000_000_000L, handheld, 5)!!
-        assertTrue("tempo maior que o automático", p.exposureNs > 41_666_666L * 3)
-        assertTrue("ISO bem menor: ${p.iso}", p.iso < 3000)
+        // 01/12: 125 ms na mão (1×) saiu mole; o limite agora é ~90 ms (1,2 px), ainda mais longo que o automático.
+        assertTrue("tempo maior que o automático", p.exposureNs > 41_666_666L * 3 / 2)
+        assertTrue("tempo dentro do limite de tremido", p.exposureNs <= handheld)
+        assertTrue("ISO menor: ${p.iso}", p.iso < 4500)
         // A luz total sobe só o reforço (+0,5 EV).
         val ratio = p.iso.toDouble() * p.exposureNs / (6539.0 * 41_666_666L)
         assertEquals(Math.pow(2.0, 0.5), ratio, 0.05)
@@ -23,7 +25,7 @@ class NightExposureTest {
     }
 
     @Test fun apoiado_aceitaQuadroMaisLongo() {
-        val still = NightExposure.maxFrameNs(0.002f, 1f, ois = true)
+        val still = NightExposure.maxFrameNs(0.002f, 1f, ois = true, budgetPx = NightExposure.budgetFor(false, 0.002f))
         assertTrue(still > handheld)
         assertTrue(still > NightExposure.MAX_FRAME_NS)
         assertTrue(still <= NightExposure.STEADY_MAX_FRAME_NS)
@@ -87,7 +89,7 @@ class NightExposureTest {
     @Test fun quadrosMaisLongosDobramOTempoNaTele() {
         val normal = NightExposure.maxFrameNs(0.02f, 3.1f, ois = true)
         val longo = NightExposure.maxFrameNs(0.02f, 3.1f, ois = true, budgetPx = NightExposure.LONG_BUDGET_PX)
-        assertEquals(2.0, longo.toDouble() / normal, 0.05)
+        assertEquals(NightExposure.LONG_BUDGET_PX.toDouble() / NightExposure.BLUR_BUDGET_PX, longo.toDouble() / normal, 0.05)
         assertTrue(longo <= NightExposure.MAX_FRAME_NS)
     }
 }

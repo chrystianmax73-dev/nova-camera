@@ -16,9 +16,18 @@ object NightExposure {
     /** A noite fica um pouco mais clara já na captura (luz real, não ganho digital). */
     const val BOOST_EV = 0.5f
     /** Tremido tolerado por quadro, em pixels da foto de 12 MP (a fusão alinha o resto). */
-    const val BLUR_BUDGET_PX = 2f
+    /** Foto do dono (01/12, 1×, mão): 1/8 s (125 ms) saiu mole e 1/14 s (71 ms) nítida; com 2 px o limite a 1× chegava a ~125 ms. */
+    const val BLUR_BUDGET_PX = 1.2f
+    /** Apoiado (tripé/mesa): o orçamento anterior de 2 px, que dá quadros de até 1 s. */
+    const val STEADY_BUDGET_PX = 2f
     /** Teste (0.37.1): a Samsung fotografou a mesma cena com 1/8 s e ISO 320; o app ficava em 1/30 s e ISO 1199. */
     const val LONG_BUDGET_PX = 4f
+    /** Abaixo disto (limite de tremido ÷ tempo do AE) o plano encurta o quadro em vez de alongar. */
+    const val SHORTEN_BELOW = 0.7
+    /** O quadro curto não passa de metade do tempo do AE. */
+    const val MIN_SHORT_FRACTION = 0.5
+    /** Luz mínima por quadro curto (fração da luz do AE). */
+    const val MIN_SHORT_LIGHT = 0.6
     /** Quanto a OIS reduz o tremido da mão (conservador). */
     private const val OIS_GAIN = 4f
     /** Sensor parado (apoiado): o giroscópio ainda mede ruído próprio. */
@@ -51,6 +60,16 @@ object NightExposure {
     fun steady(gyroRms: Float?) = gyroRms != null && gyroRms < 0.012f
 
     /**
+     * Orçamento de tremido por quadro. "Quadros mais longos" ([LONG_BUDGET_PX]) só vale com o aparelho apoiado: na mão, a mesma
+     * exposição de 1/8 s saiu mole (energia de bordas −25%, texto ilegível, 1×) e apoiada saiu nítida (35,0 contra 26,4; 01/12).
+     */
+    fun budgetFor(longFrames: Boolean, gyroRms: Float?): Float = when {
+        !steady(gyroRms) -> BLUR_BUDGET_PX
+        longFrames -> LONG_BUDGET_PX
+        else -> STEADY_BUDGET_PX
+    }
+
+    /**
      * Null quando não há ganho (cena clara, ou o automático já usa um tempo perto do limite):
      * o Noturno segue com a exposição automática.
      */
@@ -63,6 +82,14 @@ object NightExposure {
         if (aeIso < 400) return null
         val light = aeIso.toDouble() * aeExposureNs * 2.0.pow(BOOST_EV.toDouble())
         val limit = min(maxFrameNs, exposureMaxNs)
+        // O quadro do AE já é mais longo do que a mão aguenta (5× na mão: limite 12 ms, AE 41 ms, Diagnóstico 0.38.4): quadros mais
+        // curtos e mais numerosos. Nunca menos que metade do tempo do AE (no máximo ~1 EV a menos por quadro; a fusão e o tom recuperam).
+        if (limit < aeExposureNs * SHORTEN_BELOW) {
+            val exp = max(limit.toDouble(), aeExposureNs * MIN_SHORT_FRACTION)
+            val shortIso = (aeIso.toDouble() * aeExposureNs / exp).roundToInt().coerceIn(isoMin, isoMax)
+            if (shortIso.toDouble() * exp < aeIso.toDouble() * aeExposureNs * MIN_SHORT_LIGHT) return null
+            return Plan(shortIso, exp.roundToLong(), maxFrames.coerceAtLeast(min(3, maxFrames)), steady)
+        }
         if (limit < aeExposureNs * 1.4) return null
         var exp = min(limit.toDouble(), light / isoMin)
         val iso = (light / exp).roundToInt().coerceIn(isoMin, isoMax)
