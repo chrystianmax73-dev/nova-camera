@@ -176,6 +176,7 @@ object NcnnDenoiser {
         var completed = 0
         var inferred = 0
         var skipped = 0
+        var rejected = 0
         var status = "interrompida"
         // Resultados por faixa ([DenoiseBands]); a faixa volta ao bitmap quando ninguém mais lê as
         // linhas dela. Cancelamento/fallback pode deixar bmp em parte refinado: quem chama descarta.
@@ -228,7 +229,13 @@ object NcnnDenoiser {
                     completed++; inferred++
                     if (inferred == 1) firstTileMs = elapsed
                     outTile.getPixels(den, 0, size, 0, 0, size, size)
-                    for (y in 0 until th) for (x in 0 until tw) {
+                    // Saída inválida (foto do dono 01/12: blocos pretos e mosaico verde em áreas escuras depois da IA forçada):
+                    // a rede devolveu lixo para esse bloco. Brilho médio muito diferente ou muitos pixels zerados → fica o original.
+                    val invalid = com.novacamera.s24.core.imaging.TileGuard.invalid(src, den, size, x0 - sx, y0 - sy, tw, th)
+                    if (invalid) {
+                        rejected++
+                        for (y in 0 until th) System.arraycopy(src, (y0 + y - sy) * size + (x0 - sx), result, y * w + x0, tw)
+                    } else for (y in 0 until th) for (x in 0 until tw) {
                         val i = (y0 + y - sy) * size + (x0 + x - sx)
                         val o = src[i]; val d = den[i]
                         result[y * w + x0 + x] = Px.argb(
@@ -268,7 +275,7 @@ object NcnnDenoiser {
             lastUsedMs = SystemClock.elapsedRealtime()
             report = "NAFNet $status · backend=${if (gpu) "Vulkan" else "CPU"}, reutilizado=$reused, " +
                 "carga=${loadMs}ms, primeira inferência=${firstTileMs}ms, bloco sustentado=${steadyTileMs}ms, inferência=${runMs}ms, " +
-                "total=${lastUsedMs - started}ms, blocos=$completed/${nx * ny} (limpos pulados=$skipped), $w×$h, " +
+                "total=${lastUsedMs - started}ms, blocos=$completed/${nx * ny} (limpos pulados=$skipped, saída inválida descartada=$rejected), $w×$h, " +
                 "PSS início/fim=${pssBeforeKb}/${android.os.Debug.getPss()} KiB (não pico), " +
                 "térmico=${heatBefore?.thermalStatus}/${ProcessingQueue.heat?.thermalStatus}, " +
                 "bateria °C=${heatBefore?.batteryTempC}/${ProcessingQueue.heat?.batteryTempC}"

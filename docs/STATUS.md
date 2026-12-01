@@ -1,3 +1,11 @@
+# 0.38.8 — Blocos de IA com saída inválida (pretos/mosaico) agora são descartados (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Defeito** | Foto do dono (01/12, Noturno 5×, comparada com iPhone 15 Pro e Samsung S24 Ultra): **retângulos pretos e mosaico verde/magenta** nas áreas escuras da foto da Nova. Alinhados à grade de blocos de 256 px da IA. Causa provável: desde a 0.38.3 a IA do Noturno passou a rodar **forçada e sem pular blocos limpos**, e o NAFNet/Vulkan devolve lixo em blocos escuros; a aceitação só olhava bordas e deixava passar. É uma regressão minha. |
+| **Mudou** | `TileGuard.invalid`: bloco devolvido pela rede com brilho médio muito diferente do original (|Δ| > max(8, 25%)) ou > 20% de pixels zerados onde havia imagem é descartado e fica o original. O relatório da IA passa a trazer "saída inválida descartada=N". IA automática do Noturno volta a pular blocos limpos (`skipClean`); o pedido manual continua sem pular, mas protegido pelo guarda. Testes: `TileGuardTest` (+4). |
+| **Não verificado no aparelho** | Que a causa seja o NAFNet (não pude rodar a rede aqui); se o guarda pega todos os blocos ruins; o efeito do realce de detalhe do Noturno (0.38.7), que não pode gerar blocos pretos. |
+
 # 0.38.7 — Realce de detalhe no Noturno da tele e "Noturno detalhado" ligado por padrão (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

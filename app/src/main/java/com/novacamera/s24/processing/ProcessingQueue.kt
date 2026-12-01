@@ -780,7 +780,7 @@ object ProcessingQueue {
                 val force = manual || session.kind == JobKind.NIGHT
                 val strength = com.novacamera.s24.core.imaging.AiQuality.strengthFor(before.noise, force)
                 if (strength <= 0f) skipReason = "IA dispensada: foto já limpa (ruído σ=${"%.1f".format(Locale.US, before.noise)})"
-                else if (!NcnnDenoiser.denoiseAuto(context, bmp!!, strength, token, budget, skipClean = !force) { refineFraction = 0.9f * it }) {
+                else if (!NcnnDenoiser.denoiseAuto(context, bmp!!, strength, token, budget, skipClean = !manual) { refineFraction = 0.9f * it }) {
                     skipReason = NcnnDenoiser.report; dirty = true
                 } else {
                     val after = aiStats(bmp!!)
