@@ -1,3 +1,13 @@
+# 0.38.14 — Ganho de brilho na prévia do Noturno (shader) (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | `PortraitPreviewEffect.previewGain` (uniform `uGain` no shader final): no modo Noturno o ganho vai de 1× (ISO de prévia ≤ 1000) a 2,4× (≥ 2200), com ombro para não estourar, **antes** do tom/temperatura. Só a prévia; a foto não muda. Só existe com o efeito de prévia ativo (Configurações → Controles ao vivo ligados, como no vídeo do dono). |
+| **Por quê** | Vídeo do dono (01/12 20:32, Nova 0.38.13, 5×): a prévia segue **muito escura** (garrafa quase invisível) enquanto a da câmera nativa, na mesma sala, é clara. O AE chega aos limites do sensor (ISO 3200, 33–66 ms) e a compensação de +1,5 EV não tem para onde ir; só ganho digital depois do sensor resolve. |
+| **Foto (mesma noite, 0.38.13)** | Rodapé 1/24 s, ISO 2056: cor da madeira natural, sem o roxo da 0.38.12, grão moderado. |
+| **Observação** | No vídeo, "Tom +2" e "Temperatura −3" estavam ligados: aplicam-se à prévia **e à foto** (tom +: sombras mais densas; temperatura −: mais fria). Para comparar com a Samsung, zerar os dois. |
+| **Não verificado** | Quanto a prévia clareia no aparelho; ruído da prévia ampliado; a foto sai mais escura que a prévia (de propósito: só a prévia tem ganho). |
+
 # 0.38.13 — Volta o AE no 5× na mão (sem quadro curto) (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

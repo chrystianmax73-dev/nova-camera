@@ -2025,6 +2025,12 @@ class NovaCamera(
             }
             val stats = AutoStats(iso, exp, focus)
             latestStats = stats
+            // Ganho de brilho só na prévia (shader), proporcional ao ISO da prévia: 1× até ISO 1000, 2,4× a partir de ISO 2200. Só com o efeito
+            // de prévia ativo (Controles ao vivo ligados). A foto não muda.
+            if (mode == CaptureMode.NOITE && !isFront) {
+                val g = (1f + (iso - 1000f) / 1200f * 1.4f).coerceIn(1f, 2.4f)
+                portraitEffect?.let { e -> if (kotlin.math.abs(e.previewGain - g) > 0.05f) e.previewGain = g }
+            }
             // Prévia do Noturno clareada no escuro (liga em ISO ≥ 1600 e só desliga abaixo de 800, para não oscilar).
             if (mode == CaptureMode.NOITE && !isFront && !capturing && !isRecording) {
                 val dark = nightPinned && activeExtension == ExtensionMode.NONE && evIndex == 0 && !aeLocked && !userPointActive &&
