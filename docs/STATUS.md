@@ -1,3 +1,12 @@
+# 0.38.11 — Faixa de 15–30 fps do Noturno só na prévia, não na rajada (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | A faixa de AE de 15–30 fps que a 0.38.2 colocou no modo Noturno (para clarear a prévia) agora vale **só fora da captura**: ao disparar, `applyInterop()` roda sem ela, e roda de novo ao terminar a rajada. Antes ela ficava ativa também nos quadros da rajada. |
+| **Por quê (hipótese)** | Fotos do dono (01/12, cama, 5×): a foto com o Noturno **automático** (modo Foto) saiu mais nítida que a do modo Noturno. A diferença que eu introduzi é essa: no modo Noturno o AE podia alongar o quadro até ~66 ms, e o Diagnóstico 0.38.4 mostra limite de tremido de 12 ms. O modo Foto com Noturno automático não tinha a faixa. **Não confirmado**; falta uma comparação sob as mesmas condições. |
+| **Medidas das três fotos (ordem enviada)** | Parede (HF) 2,81 / 2,27 / 1,94; energia de bordas na manta 15,1 / 19,4 / 26,7; p5 de luminância 0,09 em todas (sem véu). Não sei qual é qual (falta o dono dizer a ordem). |
+| **Não verificado** | Efeito no aparelho; se o AE volta ao tempo curto a tempo do primeiro quadro (o passo de foco leva ≥ 300 ms). |
+
 # 0.38.10 — Limpeza clássica de luminância no Noturno (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

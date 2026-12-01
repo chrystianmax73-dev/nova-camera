@@ -1809,7 +1809,7 @@ class NovaCamera(
                 com.novacamera.s24.core.NightDetail.reductionMode(settings.nightDetail, runCatching { Camera2CameraInfo.from(cam.cameraInfo)
                     .getCameraCharacteristic(android.hardware.camera2.CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.toList() }.getOrNull())
                     ?.let { b.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, it) }
-        } else if (mode == CaptureMode.NOITE && !isFront) {
+        } else if (mode == CaptureMode.NOITE && !isFront && !capturing) {
             // Prévia do Noturno no escuro (vídeo do dono, 5×, f/3.4): quase preta com o AE a 30 fps. Deixa o AE usar
             // até 15 fps (exposição de até ~66 ms) para a prévia e o AF verem mais luz. Só a prévia: a rajada tem a sua.
             runCatching { Camera2CameraInfo.from(cam.cameraInfo).getCameraCharacteristic(
@@ -2402,6 +2402,8 @@ class NovaCamera(
         val baseEv = evForCapture()
         trace.mark("plano ${steps.size} quadros/outScale$outScale/SR$srFactor · exposição: ${nightPlan?.label ?: "automática do aparelho"}$nightWhy · quadros mais longos=${settings.nightLongFrames} · detalhado=${settings.nightDetail}")
         capturing = true
+        // A faixa de 15–30 fps é só da prévia: na rajada o AE não pode alongar o quadro (a 5× a mão o limite de tremido é ~12 ms).
+        if (mode == CaptureMode.NOITE) applyInterop()
         stillLease.begin(SystemClock.uptimeMillis(), (nightPlan?.exposureNs ?: 0L)/1_000_000L,steps.size)
         activePhotoTrace=trace
         val submitted=java.util.concurrent.atomic.AtomicBoolean(false)
@@ -2415,7 +2417,7 @@ class NovaCamera(
             trace.mark("rajada concluída ${frames.size}/${steps.size}");trace.publish("aquisição concluída, processamento pendente")
             if(ownsCapture) {
                 capturing = false
-                if (nightOverride != null) { nightOverride = null; applyInterop() }
+                if (nightOverride != null || mode == CaptureMode.NOITE) { nightOverride = null; applyInterop() }
                 if (srFactor > 1f && camera === cam) cam.cameraControl.setZoomRatio(cameraZoom(zoomOnLens))
                 releaseBurstFocus()
                 if (hadPreviewBoost || baseEv != appliedEv() || steps.any { it != 0 }) cam.cameraControl.setExposureCompensationIndex(baseEv)
