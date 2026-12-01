@@ -1,3 +1,12 @@
+# 0.38.13 — Volta o AE no 5× na mão (sem quadro curto) (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Defeito da 0.38.12 (meu)** | O "quadro curto" (limite de tremido < 70% do AE) criava um plano manual no 5×: foto do dono (01/12 à noite, 115 mm) com rodapé **1/50 s, ISO 3187** — escura, com grão forte e **cor roxa**. Plano manual = AE desligado + trava de AWB; a 0.38.4 mostrava `AE 41 ms, ISO 2056` e a foto era melhor. |
+| **Mudou** | Removido o ramo do quadro curto. Mantido: `BLUR_BUDGET_PX` 1,2 na mão (1×, onde a foto de 1/8 s saiu mole e a de 1/14 s nítida) e `budgetFor`. Teste: `naMaoNaTeleComAeMaisLongoQueOLimiteMantemOAe`. |
+| **Câmera nativa (vídeo do dono, 01/12 20:08)** | Na mesma sala, a prévia da Samsung em 5× fica **visível** e a foto do Noturno ("Segure firme", ~1 s) sai clara, de cor quente e com a veia da madeira. A Samsung tem prévia noturna própria; o app não tem acesso a ela. Prévia da Nova a 5× no escuro: não verificada nas versões 0.38.6+. |
+| **Não verificado** | Que a prévia clareie com a compensação de +1,5 EV (0.38.6); falta um vídeo curto da Nova nesta sala. |
+
 # 0.38.12 — Quadro do Noturno não passa do que a mão aguenta (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

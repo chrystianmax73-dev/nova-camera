@@ -17,16 +17,9 @@ class NightExposureLongFramesTest {
         assertEquals(NightExposure.STEADY_BUDGET_PX, NightExposure.budgetFor(false, 0.005f), 0f)
     }
 
-    @Test fun naMaoNaTeleOAeMaisLongoQueOLimiteViraQuadroCurto() {
-        // Diagnóstico 0.38.4: 5×, mão, limite 12 ms, AE 41,6 ms, ISO 2056.
-        val p = NightExposure.plan(2056, 41_621_860L, 32, 3200, 117_413_040L, 12_000_000L, 12)!!
-        org.junit.Assert.assertTrue("exposição ${p.exposureNs}", p.exposureNs < 41_621_860L)
-        org.junit.Assert.assertTrue("não menos que metade do AE", p.exposureNs >= 41_621_860L / 2)
-        org.junit.Assert.assertEquals(12, p.frames)
-    }
-
-    @Test fun quadroCurtoQueEscureceDemaisNaoEUsado() {
-        // ISO máximo baixo: o quadro curto perderia mais de 40% da luz.
-        org.junit.Assert.assertNull(NightExposure.plan(2056, 41_621_860L, 32, 800, 117_413_040L, 12_000_000L, 12))
+    @Test fun naMaoNaTeleComAeMaisLongoQueOLimiteMantemOAe() {
+        // Diagnóstico 0.38.4: 5×, mão, limite 12 ms, AE 41,6 ms. Sem plano manual (AE e AWB do aparelho); o quadro curto da 0.38.12
+        // deixou a foto escura, granulada e roxa.
+        org.junit.Assert.assertNull(NightExposure.plan(2056, 41_621_860L, 32, 3200, 117_413_040L, 12_000_000L, 12))
     }
 }

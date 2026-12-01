@@ -22,12 +22,6 @@ object NightExposure {
     const val STEADY_BUDGET_PX = 2f
     /** Teste (0.37.1): a Samsung fotografou a mesma cena com 1/8 s e ISO 320; o app ficava em 1/30 s e ISO 1199. */
     const val LONG_BUDGET_PX = 4f
-    /** Abaixo disto (limite de tremido ÷ tempo do AE) o plano encurta o quadro em vez de alongar. */
-    const val SHORTEN_BELOW = 0.7
-    /** O quadro curto não passa de metade do tempo do AE. */
-    const val MIN_SHORT_FRACTION = 0.5
-    /** Luz mínima por quadro curto (fração da luz do AE). */
-    const val MIN_SHORT_LIGHT = 0.6
     /** Quanto a OIS reduz o tremido da mão (conservador). */
     private const val OIS_GAIN = 4f
     /** Sensor parado (apoiado): o giroscópio ainda mede ruído próprio. */
@@ -82,14 +76,8 @@ object NightExposure {
         if (aeIso < 400) return null
         val light = aeIso.toDouble() * aeExposureNs * 2.0.pow(BOOST_EV.toDouble())
         val limit = min(maxFrameNs, exposureMaxNs)
-        // O quadro do AE já é mais longo do que a mão aguenta (5× na mão: limite 12 ms, AE 41 ms, Diagnóstico 0.38.4): quadros mais
-        // curtos e mais numerosos. Nunca menos que metade do tempo do AE (no máximo ~1 EV a menos por quadro; a fusão e o tom recuperam).
-        if (limit < aeExposureNs * SHORTEN_BELOW) {
-            val exp = max(limit.toDouble(), aeExposureNs * MIN_SHORT_FRACTION)
-            val shortIso = (aeIso.toDouble() * aeExposureNs / exp).roundToInt().coerceIn(isoMin, isoMax)
-            if (shortIso.toDouble() * exp < aeIso.toDouble() * aeExposureNs * MIN_SHORT_LIGHT) return null
-            return Plan(shortIso, exp.roundToLong(), maxFrames.coerceAtLeast(min(3, maxFrames)), steady)
-        }
+        // Quando o limite de tremido fica abaixo do tempo do AE, o plano NÃO troca o AE por quadros mais curtos: a 0.38.12 fez isso
+        // (5×: 1/50 s, ISO 3187) e a foto saiu escura, com grão e cor roxa — plano manual liga AE desligado e trava de AWB.
         if (limit < aeExposureNs * 1.4) return null
         var exp = min(limit.toDouble(), light / isoMin)
         val iso = (light / exp).roundToInt().coerceIn(isoMin, isoMax)
