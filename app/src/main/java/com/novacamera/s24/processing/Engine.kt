@@ -820,6 +820,31 @@ object Engine {
         return changed.toFloat() / (w.toLong() * h)
     }
 
+    /**
+     * Limpeza clássica de luminância do Noturno ([com.novacamera.s24.core.imaging.SpatialDenoise]): não depende de IA, de GPU
+     * nem do estado térmico. σ medido no centro (duas escalas). Devolve o σ usado (0 = nada a limpar).
+     */
+    fun spatialDenoiseInPlace(bmp: Bitmap, cancel: CancelToken): Float {
+        val w = bmp.width; val h = bmp.height
+        val (pw, ph) = (min(w, 1024)) to (min(h, 1024))
+        val probe = IntArray(pw * ph).also { bmp.getPixels(it, 0, pw, (w - pw) / 2, (h - ph) / 2, pw, ph) }
+        val sigma = com.novacamera.s24.core.imaging.TileNoise.sigmaMulti(probe, pw, ph)
+        if (sigma < com.novacamera.s24.core.imaging.SpatialDenoise.MIN_SIGMA) return 0f
+        val band = 256; val margin = 2
+        var y0 = 0
+        while (y0 < h) {
+            if (cancel.cancelled) throw CancelledException()
+            val top = max(0, y0 - margin); val bottom = min(h, y0 + band + margin)
+            val rows = bottom - top
+            val buf = IntArray(w * rows).also { bmp.getPixels(it, 0, w, 0, top, w, rows) }
+            val validTop = y0 - top; val validBottom = min(rows, validTop + band)
+            com.novacamera.s24.core.imaging.SpatialDenoise.applyBand(buf, w, rows, sigma, validTop, validBottom)
+            bmp.setPixels(buf, validTop * w, w, 0, y0, w, validBottom - validTop)
+            y0 += band
+        }
+        return sigma
+    }
+
     /** RGB médio (0..1) por blocos factor×factor, lido em faixas. */
     fun rgb(bmp: Bitmap, factor: Int): Array<Plane> {
         val w = bmp.width; val h = bmp.height

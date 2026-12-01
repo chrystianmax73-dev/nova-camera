@@ -1,3 +1,12 @@
+# 0.38.10 — Limpeza clássica de luminância no Noturno (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | Novo `core/imaging/SpatialDenoise` (bilateral de 13 pontos, só luminância, delta igual em R/G/B) e `Engine.spatialDenoiseInPlace`. No Noturno, roda na **base fundida, antes de gravar a base** (fora de `render`, para o recorte de região continuar igual ao da foto inteira — `RegionRenderTest`). σ medido no centro com `TileNoise.sigmaMulti`; abaixo de 1,5 não faz nada. Funciona com o aparelho quente, quando a IA espera. Trace: `limpeza clássica: σ=…`; etapa `limpeza clássica de luminância` nos tempos. Testes: `SpatialDenoiseTest` (+4). |
+| **Por quê** | Fotos do dono (01/12, cama, Nova × Samsung): a Nova tem grão de luminância bem visível na parede e perde o pelo da manta; a Samsung sai lisa e com o pelo. Sem Diagnóstico dessa foto (não sei se a IA rodou ou ficou na fila por calor). |
+| **Medido num protótipo no computador, na foto do dono (parede, 12 MP)** | Grão de luminância (HF) 3,76 → 2,45 (**−35%**); energia de bordas na manta 95%. As **manchas escuras** de 2–3 px da parede **continuam** (despeckle por mediana não as pegou). Ou seja: reduz o grão fino, não o resolve. Só a IA (NAFNet) trata as manchas, e ela depende do calor e da medida de ruído (0.38.9). |
+| **Não verificado no aparelho** | Tempo da etapa em 12 MP; se parece "aquarela"; quanto a foto real melhora. |
+
 # 0.38.9 — Foco de reserva na rajada, medida de ruído em duas escalas e motivo da IA adiada (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Arquivo | Mudou |

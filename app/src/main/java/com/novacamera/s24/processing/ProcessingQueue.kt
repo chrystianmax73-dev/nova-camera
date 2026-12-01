@@ -589,6 +589,9 @@ object ProcessingQueue {
             val aiLater = com.novacamera.s24.core.AiAutoPolicy.wanted(aiDenoise,
                 job.kind == JobKind.NIGHT || job.kind == JobKind.PORTRAIT, job.kind == JobKind.FOOD, job.zoom,
                 job.imagingFacts.iso ?: jpegIso(frame0.jpeg), base.width.toLong() * base.height) && NcnnDenoiser.available(context)
+            // Noturno: limpeza clássica de luminância na base fundida, antes de gravar (funciona com o aparelho quente, quando a IA espera;
+            // fica fora de `render` para o recorte de região continuar idêntico ao da foto inteira).
+            if (job.kind == JobKind.NIGHT) timed(job,"limpeza clássica de luminância") { Engine.spatialDenoiseInPlace(base, job.cancel).also { job.trace?.mark("limpeza clássica: σ=${"%.2f".format(Locale.US, it)}") } }
             timed(job,"codificação/gravação base") { MediaWriter.writeFile(session.base, base, if (aiLater) 98 else 95) }
 
             // 3. Retrato: segmentação + máscara refinada (guardada para reedição).
