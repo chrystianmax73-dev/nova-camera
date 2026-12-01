@@ -23,6 +23,20 @@ object AiQuality {
         else -> 0.9f
     }
 
+    /** Blocos mais escuros que isto (0..255) não entram na medida: um bloco preto não tem ruído a medir. */
+    const val LIT_MIN_MEAN = 24f
+
+    /**
+     * Ruído da foto a partir do σ e da luminância média de cada bloco medido: percentil 75 dos blocos com luz
+     * (a mediana de todos era puxada pelos blocos pretos: 0,3 numa foto com grão visível). Sem bloco claro, mediana de todos.
+     */
+    fun aggregate(sigmas: FloatArray, means: FloatArray): Float {
+        if (sigmas.isEmpty()) return 0f
+        val lit = sigmas.indices.filter { it < means.size && means[it] >= LIT_MIN_MEAN }.map { sigmas[it] }.sorted()
+        if (lit.isEmpty()) return median(sigmas)
+        return lit[((lit.size - 1) * 0.75f).toInt().coerceIn(0, lit.size - 1)]
+    }
+
     /** Ruído caiu de verdade e o contorno não perdeu mais que [MAX_EDGE_LOSS]. */
     fun accept(before: Stats, after: Stats, requireNoiseDrop: Boolean = true): Boolean =
         (!requireNoiseDrop || after.noise <= before.noise * MAX_NOISE_RATIO) && after.edges >= before.edges * (1f - MAX_EDGE_LOSS)

@@ -741,7 +741,12 @@ object ProcessingQueue {
         refineContext = context
         if (!aiDenoise) synchronized(refines) { refines.retainAll(manualRefines) }
         // Espera a próxima foto ou a mudança de temperatura/bateria ([heat]).
-        if (!com.novacamera.s24.core.DenoisePolicy.allowed(heat)) return
+        if (!com.novacamera.s24.core.DenoisePolicy.allowed(heat)) {
+            // Fica na fila e retoma quando o estado mudar; o Diagnóstico diz por quê.
+            if (synchronized(refines) { refines.isNotEmpty() })
+                NcnnDenoiser.noteDecision("IA adiada: ${com.novacamera.s24.core.DenoisePolicy.blockReason(heat)}; a foto fica na fila e a IA roda quando o aparelho permitir")
+            return
+        }
         val id = synchronized(refines) { refines.removeFirstOrNull() } ?: return
         val manual = synchronized(refines) { manualRefines.remove(id) }
         val session = session(context, id)
@@ -907,10 +912,12 @@ object ProcessingQueue {
         val n = 288
         val tile = IntArray(n * n)
         val sigmas = ArrayList<Float>()
+        val means = ArrayList<Float>()
         if (bmp.width >= n && bmp.height >= n) for (gy in 1..3) for (gx in 1..3) {
             val x = ((bmp.width - n) * gx / 4); val y = ((bmp.height - n) * gy / 4)
             bmp.getPixels(tile, 0, n, x, y, n, n)
-            sigmas += com.novacamera.s24.core.imaging.TileNoise.sigma(tile, n, n)
+            sigmas += com.novacamera.s24.core.imaging.TileNoise.sigmaMulti(tile, n, n)
+            means += com.novacamera.s24.core.imaging.TileNoise.meanLuma(tile)
         }
         val w = bmp.width - bmp.width % 4; val h = bmp.height - bmp.height % 4
         val small = IntArray((w / 4) * (h / 4))
@@ -925,7 +932,7 @@ object ProcessingQueue {
             y += r
         }
         return com.novacamera.s24.core.imaging.AiQuality.Stats(
-            com.novacamera.s24.core.imaging.AiQuality.median(sigmas.toFloatArray()),
+            com.novacamera.s24.core.imaging.AiQuality.aggregate(sigmas.toFloatArray(), means.toFloatArray()),
             com.novacamera.s24.core.imaging.AiQuality.edgeEnergy(small, w / 4, h / 4))
     }
 

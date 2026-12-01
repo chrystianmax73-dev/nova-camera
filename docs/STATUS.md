@@ -1,3 +1,16 @@
+# 0.38.9 — Foco de reserva na rajada, medida de ruído em duas escalas e motivo da IA adiada (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Arquivo | Mudou |
+|---|---|
+| `camera/NovaCamera.kt` | Guarda o último foco confirmado (AF focado/travado) por até 15 s. Se o AF ao centro não fecha (callback sem sucesso ou limite de espera), a rajada trava nesse foco (`heldFocusDiopters`, AF manual) em vez de sair com o AF varrendo. Trace: `AF …: foco travado no último bom X D`. |
+| `core/imaging/TileNoise.kt` | `sigmaMulti`: σ em duas escalas (fina e média 2×2; 2·σ₂). Ruído branco continua igual; grão manchado da fusão passa a aparecer. `clean()` usa a medida nova. `meanLuma`. |
+| `core/imaging/AiQuality.kt` | `aggregate`: percentil 75 dos blocos com luz (média ≥ 24); blocos pretos não puxam a medida para baixo. |
+| `processing/ProcessingQueue.kt` | `aiStats` usa `sigmaMulti` + `aggregate`. Quando a IA fica na fila por calor/economia/bateria, o relatório diz o motivo ("IA adiada: …"). |
+| `core/DenoisePolicy.kt` | `blockReason`: texto do motivo (térmico, bateria °C, economia, bateria baixa). |
+| **Sem mudança** | `TileGuard` já faz fallback para o bloco original/fundido (não deixa buraco preto) desde a 0.38.8. `DetailRestorer` já descarta bloco inconsistente pelo `DetailGate`. Memória: `DenoisePolicy.canRun` e o relatório de PSS já existem. |
+| Testes | `TileNoiseMultiTest` (+5), `DenoisePolicyTest` (+3). |
+| **Não verificado** | No aparelho: se travar o último foco bom melhora a nitidez; quantas fotos passam a ser tratadas pela IA com a medida nova (mais blocos = mais tempo e calor); a causa dos blocos pretos (a hipótese da IA continua sem confirmação). |
+
 # 0.38.8 — Blocos de IA com saída inválida (pretos/mosaico) agora são descartados (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

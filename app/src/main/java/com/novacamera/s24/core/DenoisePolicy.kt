@@ -28,6 +28,14 @@ object DenoisePolicy {
     /** Bateria baixa fora do carregador: a IA opcional espera (a foto já está pronta na galeria). */
     const val LOW_BATTERY = 15
 
+    /** Por que a IA espera (para o Diagnóstico); vazio quando pode rodar. */
+    fun blockReason(heat: DeviceHeat?): String = when {
+        heat == null || allowed(heat) -> ""
+        heat.thermalStatus >= ThermalPolicy.MODERATE -> "aparelho quente (térmico=${heat.thermalStatus}, bateria ${heat.batteryTempC ?: "?"} °C)"
+        heat.powerSave -> "economia de energia ligada"
+        else -> "bateria em ${heat.batteryPercent}% fora do carregador (mínimo $LOW_BATTERY%)"
+    }
+
     fun allowed(heat: DeviceHeat?) = heat == null ||
         (heat.thermalStatus < ThermalPolicy.MODERATE && !heat.powerSave &&
             (heat.charging || heat.batteryPercent < 0 || heat.batteryPercent > LOW_BATTERY))

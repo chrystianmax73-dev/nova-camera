@@ -1919,6 +1919,8 @@ class NovaCamera(
     }
 
     @Volatile private var lowLightFpsWarned = false
+    @Volatile private var lastGoodFocus: Float? = null
+    @Volatile private var lastGoodFocusAt = 0L
     @Volatile private var previewSensor: com.novacamera.s24.core.CaptureOptics.Sensor? = null
     private var lastSensorReportMs = 0L
     @Volatile private var previewOptics: Pair<String?, Float?> = null to null
@@ -2013,7 +2015,14 @@ class NovaCamera(
             val iso = opticalResult.get(CaptureResult.SENSOR_SENSITIVITY) ?: return
             val exp = opticalResult.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: return
             val focus = opticalResult.get(CaptureResult.LENS_FOCUS_DISTANCE) ?: 0f
-            if (heldFocusDiopters == null) lastAfState = result.get(CaptureResult.CONTROL_AF_STATE)
+            if (heldFocusDiopters == null) {
+                val afSt = result.get(CaptureResult.CONTROL_AF_STATE)
+                lastAfState = afSt
+                // Último foco confirmado pelo aparelho (focado/travado): reserva quando o AF não fecha no escuro.
+                if ((afSt == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED || afSt == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED) && focus > 0f) {
+                    lastGoodFocus = focus; lastGoodFocusAt = SystemClock.uptimeMillis()
+                }
+            }
             val stats = AutoStats(iso, exp, focus)
             latestStats = stats
             // Prévia do Noturno clareada no escuro (liga em ISO ≥ 1600 e só desliga abaixo de 800, para não oscilar).
@@ -2628,6 +2637,22 @@ class NovaCamera(
         val future = try { cam.cameraControl.startFocusAndMetering(action) } catch(e:Exception) {
             burstFocusHeld=false;trace.mark("AF rejeitado: ${e.javaClass.simpleName}; sem confirmação");return then()
         }
+        // AF que não fecha (escuro, f/3.4): em vez de fotografar com a lente ainda varrendo (AF_STATE=3 nos quadros, Diagnóstico
+        // 0.38.4), trava no último foco que o aparelho tinha confirmado há pouco e a rajada sai com foco estável.
+        val lockLastGood = { reason: String ->
+            if (!done) {
+                val good = lastGoodFocus?.takeIf { SystemClock.uptimeMillis() - lastGoodFocusAt < LAST_GOOD_FOCUS_MS && caps?.manualFocus == true }
+                if (plan.target == com.novacamera.s24.core.FocusPolicy.Target.CENTER && good != null) {
+                    done = true
+                    runCatching { cam.cameraControl.cancelFocusAndMetering() }
+                    heldFocusDiopters = good; burstFocusHeld = true
+                    val held = applyInterop()
+                    trace.mark("$reason: foco travado no último bom ${"%.2f".format(Locale.US, good)} D")
+                    val proceed = { if (activePhotoTrace === trace) then() else trace.publish("AF interrompido pela troca de sessão") }
+                    if (held != null) held.addListener({ proceed() }, main) else proceed()
+                } else go(reason)
+            }
+        }
         future.addListener({
             val result=runCatching { future.get().isFocusSuccessful }.getOrNull()
             if (camera !== cam || activePhotoTrace !== trace) return@addListener
@@ -2636,9 +2661,9 @@ class NovaCamera(
                 // O ponto volta a ficar parado pelo tempo escolhido, como num toque novo.
                 if(afAtPoint) (userAePoint ?: userPoint)?.let { scheduleFocusRelease(token, it) }
             }
-            go("AF callback: sucesso=$result")
+            if (result == true) go("AF callback: sucesso=true") else lockLastGood("AF callback: sucesso=$result")
         }, main)
-        handler.postDelayed({ go("AF limite de espera") }, plan.waitMs)
+        handler.postDelayed({ lockLastGood("AF limite de espera") }, plan.waitMs)
     }
 
     /** Depois da rajada: sem ponto do usuário, AF volta ao contínuo. */
@@ -3180,6 +3205,8 @@ class NovaCamera(
         @Volatile var sensorReport = "Nenhum resultado de prévia recebido"
             private set
         private const val MIN_FREE_BYTES = 300L * 1024 * 1024
+        /** Foco confirmado há menos que isto ainda vale como reserva. */
+        const val LAST_GOOD_FOCUS_MS = 15_000L
         /** +1,5 EV (passo de 1/10) na prévia do Noturno escuro. */
         const val NIGHT_PREVIEW_EV_STEPS = 15
         val ZOOM_CANDIDATES = listOf(0.6f, 1f, 3f, 5f, 10f, 20f, 30f)
