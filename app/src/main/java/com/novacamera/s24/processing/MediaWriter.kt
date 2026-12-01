@@ -42,6 +42,22 @@ object MediaWriter {
         runCatching { android.media.MediaScannerConnection.scanFile(ctx, arrayOf(path), arrayOf("image/jpeg"), null) }
     }
 
+    /**
+     * Libera a entrada (IS_PENDING=0) e confere que ficou liberada. Diagnóstico 0.38.4 (foto 48 MP): a entrada existia (5373 KB)
+     * mas continuava com pendente=1 depois do salvamento, o que a esconde dos apps de galeria e faz o arquivo não abrir.
+     */
+    fun releasePending(resolver: ContentResolver, uri: Uri): Boolean {
+        for (attempt in 1..4) {
+            runCatching { resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
+            val pending = runCatching {
+                resolver.query(uri, arrayOf(MediaStore.MediaColumns.IS_PENDING), null, null, null)?.use { c -> if (c.moveToFirst()) c.getInt(0) else -1 }
+            }.getOrNull()
+            if (pending == 0) return true
+            runCatching { Thread.sleep(100L * attempt) }
+        }
+        return false
+    }
+
     /** Relê o que ficou de fato no arquivo da galeria (descrição gravada e tamanho), para o diagnóstico. */
     fun verify(resolver: ContentResolver, uri: Uri): String {
         var last: Throwable? = null
@@ -56,6 +72,13 @@ object MediaWriter {
             r.getOrNull()?.let { return it }
             last = r.exceptionOrNull()
             if (attempt < 4) runCatching { Thread.sleep(150L * attempt) }
+        }
+        // Última tentativa: se a entrada ficou pendente, libera e confere de novo.
+        if (releasePending(resolver, uri)) {
+            runCatching {
+                val size = resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+                return "galeria conferida depois de liberar a entrada que estava pendente · ${size / 1024} KB"
+            }
         }
         // Falhou: diz se a entrada existe e o estado dela, para separar "arquivo sumiu" de "ainda não abre".
         val row = runCatching {
@@ -109,7 +132,7 @@ object MediaWriter {
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("galeria indisponível")
         try {
             write(resolver, uri, bmp, tags, description, quality)
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            releasePending(resolver, uri)
             return uri
         } catch (e: Exception) {
             runCatching { resolver.delete(uri, null, null) }
@@ -128,7 +151,7 @@ object MediaWriter {
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
         try {
             resolver.openOutputStream(uri)?.use { it.write(jpeg) } ?: error("sem fluxo de saída")
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            releasePending(resolver, uri)
             uri
         } catch (e: Exception) { runCatching { resolver.delete(uri, null, null) }; throw e }
     }.getOrNull()

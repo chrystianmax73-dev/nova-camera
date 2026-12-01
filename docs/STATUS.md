@@ -1,3 +1,12 @@
+# 0.38.5 — Foto que ficava com IS_PENDING=1 na galeria (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | `MediaWriter.releasePending`: libera a entrada (IS_PENDING=0) e **confere** que ficou liberada, com até 4 tentativas; usada em `insert`, `insertBytes` e como última tentativa em `verify`. |
+| **Por quê** | Diagnóstico 0.38.4, foto de 48 MP: "galeria não conferida após 4 tentativas: ENOENT · entrada existe (tamanho 5373 KB, pendente=1)". A entrada continuava pendente depois do salvamento: some dos apps de galeria e não abre. O retorno de `resolver.update` não era conferido. |
+| **Achados do Diagnóstico 0.38.4** | (a) Camera2 prévia preenchida: físico 7 confirmado; ISO 2056 e 41,6 ms **batem** com o EXIF, então esses valores eram reais. (b) Noturno 5×: `tremido: limite=12 ms, AE=41 ms, giroscópio=0,050 rad/s`: o quadro do AE é ~3,5× maior que o limite de tremido; estimativa de borrão ≈ 0,05 × 13000 px × 0,0416 s ÷ 4 ≈ 7 px (orçamento 2 px). (c) `AF antes: estado=1`, pedido ao centro, `AF limite de espera@2003 ms`, e os 3 quadros saíram com AF=3 (varrendo). (d) Aparelho a 41 °C, térmico 2, bateria 18–19%: Noturno em 3 quadros e IA bloqueada pela regra de calor (o teste não foi feito frio). (e) A foto 48 MP caiu na lente de 3× (ID 6) a 5,06×. |
+| **Não verificado** | Se `releasePending` resolve o caso no aparelho; se o borrão da foto é tremido ou foco (falta o teste apoiado). |
+
 # 0.38.4 — Resultado real do Camera2 na prévia, motivo do plano de exposição, IA no Noturno e conferência da galeria (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |
