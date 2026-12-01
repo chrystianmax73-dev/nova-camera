@@ -1,3 +1,12 @@
+# 0.38.6 — Prévia do Noturno clareada no escuro na tele fixada (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | No modo Noturno (traseira, lente física fixada, AE ligado, EV do usuário em 0, sem toque/AE travado), quando a prévia chega a ISO ≥ 1600 o app soma **+1,5 EV** à compensação de exposição só na prévia; desliga abaixo de ISO 800 (histerese). No disparo o EV volta ao valor do usuário (`evForCapture`) para a rajada não ganhar exposição mais longa. |
+| **Por quê** | Vídeo do dono (30/11): a 5,1× a prévia do Noturno fica quase preta; na lente de 3× e depois da queda para a lente automática ela é visível. O Diagnóstico mostra o quadro de prévia a 33–41 ms, com ISO alto, sem sobra. |
+| **Evidência a favor do resto do motor** | Foto do dono (01/12, 10:31, Noturno 5×, com luz): nítida, cor correta, letras e QR legíveis. A fusão, o foco e a cor funcionam com luz; o problema fica restrito ao escuro. |
+| **Não verificado** | Se o Samsung respeita a compensação com a lente física fixada, quanto clareia, e se os primeiros quadros da rajada ainda saem com a exposição da prévia clareada (o AE leva alguns quadros para voltar). |
+
 # 0.38.5 — Foto que ficava com IS_PENDING=1 na galeria (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

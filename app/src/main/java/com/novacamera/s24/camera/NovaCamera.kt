@@ -175,7 +175,13 @@ class NovaCamera(
     private var evIndex = 0
     /** Compensação automática de contraluz (passos de EV), somada ao EV do usuário só quando ele está em 0. */
     private var backlightBoost = 0
-    private fun appliedEv() = evIndex + backlightBoost
+    /**
+     * Prévia do Noturno na tele fixada, no escuro: +EV só na prévia (vídeo do dono: 5× quase preto, 3× visível). Sai no disparo
+     * ([evForCapture]) para a rajada não ganhar exposição mais longa (o tremido já limita o quadro).
+     */
+    @Volatile private var nightPreviewBoost = 0
+    private fun appliedEv() = evIndex + backlightBoost + nightPreviewBoost
+    private fun evForCapture() = evIndex + backlightBoost
     /** Captura em andamento (rajada/bracketing): a contraluz automática não mexe no EV no meio. */
     @Volatile private var capturing = false
     /** Captura de foto em andamento (o leitor de QR pausa). */
@@ -473,7 +479,7 @@ class NovaCamera(
         mode = target
         if (remember) settings.lastMode = m
         resetFocusState()
-        evIndex = 0; backlightBoost = 0
+        evIndex = 0; backlightBoost = 0; nightPreviewBoost = 0
         if (!m.isPro) manual = ManualControls()
         if (rebind) bind()
     }
@@ -483,7 +489,7 @@ class NovaCamera(
         videoRecovery.reset()
         isFront = !isFront
         resetFocusState()
-        evIndex = 0; backlightBoost = 0
+        evIndex = 0; backlightBoost = 0; nightPreviewBoost = 0
         refreshLenses()
         if (rebind) bind()
     }
@@ -1513,7 +1519,7 @@ class NovaCamera(
         resetFocusState()
         subjectTracking = true; userPointActive = true; zoomAtTap = zoomTarget
         trackedAfMode = af; trackedAe = aeRegions > 0
-        backlightBoost = 0
+        backlightBoost = 0; nightPreviewBoost = 0
         cam.cameraControl.setExposureCompensationIndex(appliedEv())
         cam.cameraControl.cancelFocusAndMetering()
         applyInterop()
@@ -2010,6 +2016,17 @@ class NovaCamera(
             if (heldFocusDiopters == null) lastAfState = result.get(CaptureResult.CONTROL_AF_STATE)
             val stats = AutoStats(iso, exp, focus)
             latestStats = stats
+            // Prévia do Noturno clareada no escuro (liga em ISO ≥ 1600 e só desliga abaixo de 800, para não oscilar).
+            if (mode == CaptureMode.NOITE && !isFront && !capturing && !isRecording) {
+                val dark = nightPinned && activeExtension == ExtensionMode.NONE && evIndex == 0 && !aeLocked && !userPointActive &&
+                    iso >= (if (nightPreviewBoost > 0) 800 else 1600)
+                val want = if (dark) NIGHT_PREVIEW_EV_STEPS else 0
+                if (want != nightPreviewBoost) {
+                    nightPreviewBoost = want
+                    handler.post { camera?.takeIf { it.cameraInfo.exposureState.isExposureCompensationSupported }
+                        ?.cameraControl?.setExposureCompensationIndex(appliedEv()) }
+                }
+            }
             // Vídeo na tele com pouca luz ([com.novacamera.s24.core.VideoTeleLight]): mede na 3× ou na 5× ativas.
             if (mode.isVideo && !isFront && currentLens?.physicalCameraId == null) {
                 val active = lenses.firstOrNull { it.physicalCameraId == physical }?.intrinsic
@@ -2371,7 +2388,9 @@ class NovaCamera(
         }
         val mirror = isFront && settings.mirrorFrontPhoto
         val frames = ArrayList<CapturedFrame>()
-        val baseEv = appliedEv()
+        val hadPreviewBoost = nightPreviewBoost > 0
+        nightPreviewBoost = 0
+        val baseEv = evForCapture()
         trace.mark("plano ${steps.size} quadros/outScale$outScale/SR$srFactor · exposição: ${nightPlan?.label ?: "automática do aparelho"}$nightWhy · quadros mais longos=${settings.nightLongFrames} · detalhado=${settings.nightDetail}")
         capturing = true
         stillLease.begin(SystemClock.uptimeMillis(), (nightPlan?.exposureNs ?: 0L)/1_000_000L,steps.size)
@@ -2390,7 +2409,7 @@ class NovaCamera(
                 if (nightOverride != null) { nightOverride = null; applyInterop() }
                 if (srFactor > 1f && camera === cam) cam.cameraControl.setZoomRatio(cameraZoom(zoomOnLens))
                 releaseBurstFocus()
-                if (baseEv != appliedEv() || steps.any { it != 0 }) cam.cameraControl.setExposureCompensationIndex(baseEv)
+                if (hadPreviewBoost || baseEv != appliedEv() || steps.any { it != 0 }) cam.cameraControl.setExposureCompensationIndex(baseEv)
             }
             if (frames.isEmpty()) { if(ownsCapture) { listener.onPhotoSaved(null); listener.onMessage("A foto não foi capturada") }; return }
             if (settings.collectBursts && frames.size > 1) saveBurstFrames(kind.name.lowercase(Locale.US), frames.toList())
@@ -3161,6 +3180,8 @@ class NovaCamera(
         @Volatile var sensorReport = "Nenhum resultado de prévia recebido"
             private set
         private const val MIN_FREE_BYTES = 300L * 1024 * 1024
+        /** +1,5 EV (passo de 1/10) na prévia do Noturno escuro. */
+        const val NIGHT_PREVIEW_EV_STEPS = 15
         val ZOOM_CANDIDATES = listOf(0.6f, 1f, 3f, 5f, 10f, 20f, 30f)
         val VIDEO_FPS = listOf(24, 30, 60)
     }
