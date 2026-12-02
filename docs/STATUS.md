@@ -1,3 +1,13 @@
+# 0.38.16 — Pro fixa a tele no 5× e galeria só avisa o scanner depois de liberar (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **1. Pro usava a lente principal a 5×** | Diagnóstico 0.38.15: na sessão PRO o registro de zoom traz `lente física 7 → 5 (zoom 5.061225)`. A câmera lógica trocou a tele (ID 7) pela principal (ID 5) e o 5× do Pro era recorte de 12 MP da principal (explica o ruído e as manchas do JPEG do Pro e o DNG com a sala inteira). `telePinMode` agora inclui PRO: com zoom ≥ 2,5× o Pro fixa a lente física nativa, como o Noturno e a Foto. |
+| **2. RAW por lente física (0.38.15)** | Todas as lentes (2, 5, 6, 7) anunciam `RAW capacidade=sim`; a lente 7 anuncia `RAW_SENSOR 4080×3060`. Anunciado, **não testado**: um RAW da lente 7 pode ou não ser entregue na prática. Com o Pro fixado na tele, o próximo DNG a 5× mostra isso. |
+| **3. Galeria** | `Diagnóstico`: `galeria não conferida … entrada não existe` (0.38.15). Causa provável: `write()` avisava o scanner (`scanFile`) com a entrada ainda pendente (arquivo com nome oculto); ao liberar, o arquivo é renomeado. Agora `insert` grava, libera o `IS_PENDING` e só depois chama `refresh`. **Hipótese, não confirmada.** |
+| **4. Noturno (mesma foto)** | 8 quadros, estado térmico 0, `limpeza clássica: σ=0,00` (a foto fundida já está limpa: sem efeito). Heap 416 MiB de 512 MiB depois do alinhamento de 8 quadros: pouca folga para 12 quadros. |
+| **Não verificado** | Pro fixado na tele no aparelho (manual de ISO/tempo com lente física); se a galeria passa a conferir. |
+
 # 0.38.15 — Diagnóstico: RAW por lente física (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

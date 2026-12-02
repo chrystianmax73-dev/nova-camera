@@ -1398,7 +1398,12 @@ class NovaCamera(
     }
 
     /** Noturno e FOTO fixam a tele nativa (rajada rápida, sem troca de lente no escuro). */
-    private val telePinMode get() = mode == CaptureMode.NOITE || mode == CaptureMode.FOTO
+    /**
+     * Pro também: Diagnóstico 0.38.15 e foto do Pro a 5× — na sessão PRO o registro de zoom mostra "lente física 7 → 5 (zoom 5.06)":
+     * a câmera lógica trocou a tele pela principal e a foto de 5× era um recorte de 12 MP da principal (ruído e manchas), e o DNG
+     * saiu com o campo inteiro. Fixada a tele, o JPEG e o RAW vêm da lente de 5×.
+     */
+    private val telePinMode get() = mode == CaptureMode.NOITE || mode == CaptureMode.FOTO || mode == CaptureMode.PRO
 
     /** Tele fixada pelo Noturno sem foco: volta à lógica (o firmware pode usar outra lente com recorte). */
     private fun nightFocusFallback(route: String) {

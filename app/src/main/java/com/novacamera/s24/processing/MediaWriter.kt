@@ -131,8 +131,11 @@ object MediaWriter {
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("galeria indisponível")
         try {
-            write(resolver, uri, bmp, tags, description, quality)
+            // Sem avisar o scanner enquanto a entrada está pendente (arquivo ainda com nome oculto): Diagnóstico 0.38.15 trouxe
+            // "entrada não existe" depois do salvamento. Libera primeiro, avisa depois.
+            write(resolver, uri, bmp, tags, description, quality, notify = false)
             releasePending(resolver, uri)
+            refresh(resolver, uri)
             return uri
         } catch (e: Exception) {
             runCatching { resolver.delete(uri, null, null) }
@@ -157,7 +160,8 @@ object MediaWriter {
     }.getOrNull()
 
     /** Regrava uma entrada que o próprio app criou (ex.: nova intensidade escolhida na revisão). */
-    fun write(resolver: ContentResolver, uri: Uri, bmp: Bitmap, tags: Map<String, String>, description: String?, quality: Int = 95) {
+    fun write(resolver: ContentResolver, uri: Uri, bmp: Bitmap, tags: Map<String, String>, description: String?, quality: Int = 95,
+              notify: Boolean = true) {
         // Comprimir antes de truncar: a entrada da galeria fica vazia só durante a cópia dos bytes,
         // não durante a compressão inteira (troca em segundo plano / reedição).
         val jpeg = java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, quality, it) }
@@ -168,7 +172,7 @@ object MediaWriter {
         }
         // Nova Live: a regravação apagou o vídeo do fim do arquivo; anexa de novo (depois do EXIF).
         LiveClips.reattach(resolver, uri)
-        refresh(resolver, uri)
+        if (notify) refresh(resolver, uri)
     }
 
     /** Arquivo privado (sessão de revisão); não aparece na galeria. */
