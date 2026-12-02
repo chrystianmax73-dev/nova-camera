@@ -42,12 +42,52 @@ object MediaWriter {
         runCatching { android.media.MediaScannerConnection.scanFile(ctx, arrayOf(path), arrayOf("image/jpeg"), null) }
     }
 
+    /**
+     * Libera a entrada (IS_PENDING=0) e confere que ficou liberada. Diagnóstico 0.38.4 (foto 48 MP): a entrada existia (5373 KB)
+     * mas continuava com pendente=1 depois do salvamento, o que a esconde dos apps de galeria e faz o arquivo não abrir.
+     */
+    fun releasePending(resolver: ContentResolver, uri: Uri): Boolean {
+        for (attempt in 1..4) {
+            runCatching { resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
+            val pending = runCatching {
+                resolver.query(uri, arrayOf(MediaStore.MediaColumns.IS_PENDING), null, null, null)?.use { c -> if (c.moveToFirst()) c.getInt(0) else -1 }
+            }.getOrNull()
+            if (pending == 0) return true
+            runCatching { Thread.sleep(100L * attempt) }
+        }
+        return false
+    }
+
     /** Relê o que ficou de fato no arquivo da galeria (descrição gravada e tamanho), para o diagnóstico. */
-    fun verify(resolver: ContentResolver, uri: Uri): String = runCatching {
-        val size = resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
-        val desc = resolver.openInputStream(uri)?.use { ExifInterface(it).getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION) }
-        "galeria conferida: ${if (desc?.startsWith("Nova") == true) "versão Nova" else "SEM marca Nova"} · ${size / 1024} KB · \"${desc?.take(60) ?: "sem descrição"}\""
-    }.getOrElse { "galeria não conferida: ${it.javaClass.simpleName}" }
+    fun verify(resolver: ContentResolver, uri: Uri): String {
+        var last: Throwable? = null
+        // O provedor de mídia pode demorar alguns ms para abrir uma entrada recém-liberada (IS_PENDING=0): tenta de novo.
+        for (attempt in 1..4) {
+            val r = runCatching {
+                val size = resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+                val desc = resolver.openInputStream(uri)?.use { ExifInterface(it).getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION) }
+                "galeria conferida: ${if (desc?.startsWith("Nova") == true) "versão Nova" else "SEM marca Nova"} · ${size / 1024} KB · \"${desc?.take(60) ?: "sem descrição"}\"" +
+                    if (attempt > 1) " · na tentativa $attempt" else ""
+            }
+            r.getOrNull()?.let { return it }
+            last = r.exceptionOrNull()
+            if (attempt < 4) runCatching { Thread.sleep(150L * attempt) }
+        }
+        // Última tentativa: se a entrada ficou pendente, libera e confere de novo.
+        if (releasePending(resolver, uri)) {
+            runCatching {
+                val size = resolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
+                return "galeria conferida depois de liberar a entrada que estava pendente · ${size / 1024} KB"
+            }
+        }
+        // Falhou: diz se a entrada existe e o estado dela, para separar "arquivo sumiu" de "ainda não abre".
+        val row = runCatching {
+            resolver.query(uri, arrayOf(MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.IS_PENDING), null, null, null)?.use { c ->
+                if (c.moveToFirst()) "entrada existe (tamanho ${c.getLong(0) / 1024} KB, pendente=${c.getInt(1)})" else "entrada não existe"
+            } ?: "consulta sem resposta"
+        }.getOrElse { "consulta falhou: ${it.javaClass.simpleName}" }
+        return "galeria não conferida após 4 tentativas: ${last?.javaClass?.simpleName}: ${last?.message?.take(80)} · $row"
+    }
 
     private val EXIF_TAGS = listOf(
         ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED,
@@ -91,8 +131,11 @@ object MediaWriter {
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("galeria indisponível")
         try {
-            write(resolver, uri, bmp, tags, description, quality)
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            // Sem avisar o scanner enquanto a entrada está pendente (arquivo ainda com nome oculto): Diagnóstico 0.38.15 trouxe
+            // "entrada não existe" depois do salvamento. Libera primeiro, avisa depois.
+            write(resolver, uri, bmp, tags, description, quality, notify = false)
+            releasePending(resolver, uri)
+            refresh(resolver, uri)
             return uri
         } catch (e: Exception) {
             runCatching { resolver.delete(uri, null, null) }
@@ -111,13 +154,14 @@ object MediaWriter {
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
         try {
             resolver.openOutputStream(uri)?.use { it.write(jpeg) } ?: error("sem fluxo de saída")
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            releasePending(resolver, uri)
             uri
         } catch (e: Exception) { runCatching { resolver.delete(uri, null, null) }; throw e }
     }.getOrNull()
 
     /** Regrava uma entrada que o próprio app criou (ex.: nova intensidade escolhida na revisão). */
-    fun write(resolver: ContentResolver, uri: Uri, bmp: Bitmap, tags: Map<String, String>, description: String?, quality: Int = 95) {
+    fun write(resolver: ContentResolver, uri: Uri, bmp: Bitmap, tags: Map<String, String>, description: String?, quality: Int = 95,
+              notify: Boolean = true) {
         // Comprimir antes de truncar: a entrada da galeria fica vazia só durante a cópia dos bytes,
         // não durante a compressão inteira (troca em segundo plano / reedição).
         val jpeg = java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, quality, it) }
@@ -128,7 +172,7 @@ object MediaWriter {
         }
         // Nova Live: a regravação apagou o vídeo do fim do arquivo; anexa de novo (depois do EXIF).
         LiveClips.reattach(resolver, uri)
-        refresh(resolver, uri)
+        if (notify) refresh(resolver, uri)
     }
 
     /** Arquivo privado (sessão de revisão); não aparece na galeria. */

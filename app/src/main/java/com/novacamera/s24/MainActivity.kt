@@ -546,6 +546,7 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         ProcessingQueue.keepOriginals = settings.keepOriginals
         ProcessingQueue.aiDenoise = settings.aiDenoise
         ProcessingQueue.contrastProfile = settings.contrastProfile
+        ProcessingQueue.nightDetail = settings.nightDetail
         startQr()
         startTextSpot()
         startPalm()
@@ -621,6 +622,7 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         tracking.close()
         qrScanner?.close(); qrScanner = null
         palmShutter?.close(); palmShutter = null
+        coverReaderOrNull?.close(); coverReaderOrNull = null
         sceneWatcher?.close(); sceneWatcher = null
         textSpotter?.close(); textSpotter = null
         camera.release()
@@ -662,7 +664,10 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         previewFrame.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         root.addView(previewFrame, FrameLayout.LayoutParams(-1, -1))
         preview.previewStreamState.observe(this) { st ->
-            if (st == PreviewView.StreamState.STREAMING) hideTransition()
+            if (st == PreviewView.StreamState.IDLE) coverSawIdle = true
+            // O "transmitindo" velho da sessão que acabou de parar não pode descobrir a cobertura antes da hora.
+            if (st == PreviewView.StreamState.STREAMING &&
+                com.novacamera.s24.core.CoverFrame.mayHide(true, coverSawIdle, SystemClock.uptimeMillis() - coverShownAt)) hideTransition()
         }
 
         bottomScrim = View(this).apply {
@@ -691,7 +696,7 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         rawChip = TextChip(this).apply { text = "RAW"; setOnClickListener { toggleRaw() }; contentDescription = "Salvar RAW (DNG) junto do JPEG" }
         // Topo enxuto: flash à esquerda; formato do vídeo e ferramentas à direita. O centro fica livre
         // (câmera frontal do S24 no meio da tela). O resto foi para o painel de ferramentas.
-        toolsButton = icon(Icon.TOOLS) { if (toolsPanel.visibility == View.VISIBLE) hideTools() else showTools() }.apply {
+        toolsButton = icon(Icon.CHEVRON) { if (toolsPanel.visibility == View.VISIBLE) hideTools() else showTools() }.apply {
             background = Nova.pill(0x33000000, dp(24f))
         }
         flashButton.background = Nova.pill(0x33000000, dp(24f))
@@ -930,7 +935,7 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         }
         root.addView(sceneChip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { leftMargin = dpi(16) })
         root.addView(modeGrid, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { marginStart = dpi(12); marginEnd = dpi(12) })
-        root.addView(toolsPanel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { marginStart = dpi(12); marginEnd = dpi(12) })
+        root.addView(toolsPanel, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { marginStart = dpi(12); marginEnd = dpi(12) })
 
         idleOverlay = TextView(this).apply {
             text = "Câmera pausada para poupar bateria\n\nToque para continuar"
@@ -1468,7 +1473,7 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         (sceneChip.layoutParams as FrameLayout.LayoutParams).topMargin =
             (zoomBar.layoutParams as FrameLayout.LayoutParams).topMargin + (zoomBar.measuredHeight - dpi(28)) / 2
         (modeGrid.layoutParams as FrameLayout.LayoutParams).bottomMargin = h - bottomTop + dpi(4)
-        (toolsPanel.layoutParams as FrameLayout.LayoutParams).bottomMargin = h - bottomTop + dpi(4)
+        (toolsPanel.layoutParams as FrameLayout.LayoutParams).topMargin = topBarBottom + dpi(4)
         // Sem sobreposição no 4:3 o fundo já é escuro; em 16:9/tela cheia o degradê protege a legibilidade.
         bottomScrim.visibility = if (pTop + pHeight > h - bottom.measuredHeight - insetBottom) View.VISIBLE else View.GONE
         topBar.setBackgroundColor(if (aspect == AspectRatioOption.FULL) 0x59000000 else 0)
@@ -1505,8 +1510,46 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
 
     // ------------------------------------------------------------------ transições
 
+    /**
+     * Cobre a prévia com a última imagem desfocada enquanto a câmera religa (como a Samsung). Vídeo do dono de
+     * 28/11: ao trocar de modo o Nova mostrava preto por 0,5–0,7 s, então a captura síncrona vinha nula ou
+     * preta. Agora: [PreviewView.getBitmap] só vale se tiver imagem; senão o leitor por PixelCopy (o mesmo do
+     * QR e do texto, que funciona neste aparelho) busca o quadro, e cada tentativa fica no registro de vídeo
+     * do Diagnóstico ("Transição: …") para o próximo teste mostrar a causa.
+     */
     private fun showTransition() {
-        val bmp: Bitmap = preview.bitmap ?: return
+        val generation = ++coverGeneration
+        coverShownAt = SystemClock.uptimeMillis()
+        coverSawIdle = false
+        val direct = runCatching { preview.bitmap }.getOrNull()
+        if (direct != null && !coverIsBlack(direct)) { presentCover(direct, "getBitmap"); return }
+        direct?.recycle()
+        val note = if (direct == null) "getBitmap nulo" else "getBitmap preto"
+        val started = coverReader.read { bmp, _ ->
+            when {
+                generation != coverGeneration -> bmp?.recycle()
+                bmp == null -> com.novacamera.s24.core.VideoLog.add(this, "Transição: $note; leitor sem quadro (sem cobertura)")
+                coverIsBlack(bmp) -> { bmp.recycle(); com.novacamera.s24.core.VideoLog.add(this, "Transição: $note; leitor também preto (cena escura ou superfície protegida)") }
+                else -> presentCover(bmp, "leitor ($note)")
+            }
+        }
+        if (!started) com.novacamera.s24.core.VideoLog.add(this, "Transição: $note; leitor ocupado (sem cobertura)")
+    }
+
+    private var coverReaderOrNull: com.novacamera.s24.camera.PreviewFrameReader? = null
+    private val coverReader get() = coverReaderOrNull ?: com.novacamera.s24.camera.PreviewFrameReader(preview, 720f).also { coverReaderOrNull = it }
+    private var coverGeneration = 0
+    private var coverShownAt = 0L
+    private var coverSawIdle = false
+
+    private fun coverIsBlack(bmp: Bitmap): Boolean {
+        val small = Bitmap.createScaledBitmap(bmp, 16, 16, true)
+        val px = IntArray(256).also { small.getPixels(it, 0, 16, 0, 0, 16, 16) }
+        if (small !== bmp) small.recycle()
+        return com.novacamera.s24.core.CoverFrame.isBlack(px)
+    }
+
+    private fun presentCover(bmp: Bitmap, source: String) {
         transitionImage.setImageBitmap(bmp)
         if (Build.VERSION.SDK_INT >= 31) {
             transitionImage.setRenderEffect(RenderEffect.createBlurEffect(dp(24f), dp(24f), Shader.TileMode.CLAMP))
@@ -1516,12 +1559,22 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         transitionImage.visibility = View.VISIBLE
         handler.removeCallbacks(transitionTimeout)
         handler.postDelayed(transitionTimeout, 1800)
+        // Prévia que nunca parou de "transmitir" (mesma sessão): libera depois do tempo mínimo.
+        handler.removeCallbacks(coverMaybeHide)
+        handler.postDelayed(coverMaybeHide, com.novacamera.s24.core.CoverFrame.MIN_SHOW_MS)
+        com.novacamera.s24.core.VideoLog.add(this, "Transição: cobertura por $source")
     }
 
     private val transitionTimeout = Runnable { hideTransition() }
 
+    private val coverMaybeHide = Runnable {
+        val streaming = preview.previewStreamState.value == PreviewView.StreamState.STREAMING
+        if (com.novacamera.s24.core.CoverFrame.mayHide(streaming, coverSawIdle, SystemClock.uptimeMillis() - coverShownAt)) hideTransition()
+    }
+
     private fun hideTransition() {
         if (transitionImage.visibility != View.VISIBLE) return
+        handler.removeCallbacks(coverMaybeHide)
         transitionImage.animate().alpha(0f).setDuration(220).setInterpolator(Nova.EASE).withEndAction {
             transitionImage.visibility = View.GONE
             transitionImage.setImageDrawable(null)
@@ -1551,8 +1604,9 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         hideGrid()
         updateTopBar()
         toolsPanel.alpha = 0f
-        toolsPanel.translationY = dp(16f)
+        toolsPanel.translationY = -dp(16f)
         toolsPanel.visibility = View.VISIBLE
+        toolsButton.icon = Icon.CHEVRON_UP
         zoomBar.animate().alpha(0f).setDuration(Nova.FAST).start()
         handler.removeCallbacks(hideLens); lensChip.visibility = View.GONE
         Haptics.tick(toolsButton)
@@ -1562,7 +1616,8 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
     private fun hideTools() {
         if (toolsPanel.visibility != View.VISIBLE) return
         zoomBar.animate().alpha(1f).setDuration(Nova.NORMAL).start()
-        toolsPanel.animate().alpha(0f).translationY(dp(12f)).setDuration(Nova.FAST).withEndAction { toolsPanel.visibility = View.GONE }.start()
+        toolsButton.icon = Icon.CHEVRON
+        toolsPanel.animate().alpha(0f).translationY(-dp(12f)).setDuration(Nova.FAST).withEndAction { toolsPanel.visibility = View.GONE }.start()
     }
 
     private fun showGrid() {
@@ -2148,12 +2203,12 @@ class MainActivity : ComponentActivity(), CameraListener, ViewfinderOverlay.Gest
         if (uri != null) { lastSession = null; showMedia(uri, "image/jpeg", animate = true) }
     }
 
-    override fun onBurstProgress(done: Int, total: Int) = hint.show("Segure firme · $done/$total", 900)
+    override fun onBurstProgress(done: Int, total: Int) = hint.show("Segure firme", 900)
 
     override fun onProcessingQueued(kind: JobKind) {
         shutter.busy = false
         // Aviso breve (pedido do dono, 20/10): some sozinho; o anel da miniatura mostra o andamento.
-        hint.show("Em processamento", PROCESSING_HINT_MS)
+        hint.show("Aprimorando", PROCESSING_HINT_MS)
     }
 
     private fun onProcessingProgress(p: JobProgress) {

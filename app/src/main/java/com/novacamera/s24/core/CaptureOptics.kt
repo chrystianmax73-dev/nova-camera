@@ -7,7 +7,7 @@ import kotlin.math.max
 /** Prova da captura, independente do zoom solicitado e da lente observada na prévia. */
 object CaptureOptics {
     data class Sensor(val timestampNs:Long,val logicalId:String,val physicalId:String?,val focalMm:Float?,
-        val iso:Int?,val exposureNs:Long?,val af:Int?,val ae:Int?,val awb:Int?)
+        val iso:Int?,val exposureNs:Long?,val af:Int?,val ae:Int?,val awb:Int?,val fromPreview:Boolean=false)
     data class Evidence(val requestedZoom:Float,val requestedRoute:String?,val jpegFocalMm:Float?,
         val jpegEquivalentMm:Float?,val sensor:Sensor?,val compatibleId:String?,
         val opticalZoom:Float?,val confirmed:Boolean,val conflict:Boolean,
@@ -20,8 +20,8 @@ object CaptureOptics {
             " · físico no resultado=${sensor?.physicalId ?: "não informado"}"+
             " · ID confirmado=$confirmed · JPEG focal=${jpegFocalMm ?: "ausente"}mm/${jpegEquivalentMm ?: "ausente"}mm eq."+
             " · ${if(conflict) "CONFLITO entre JPEG e resultado; óptica não confirmada" else if(opticalZoom!=null) "${if(confirmed) "óptica" else "focal compatível com óptica"} ${fmt(opticalZoom)}× (ID $compatibleId), razão alvo/óptica≈${fmt(digitalRatio!!)}×" else "óptica não identificada"}"+
-            " · ISO=$iso (origem=${if(jpegIso!=null) "JPEG" else if(sensor?.iso!=null) "Camera2" else "ausente"})"+
-            " · exposição=${exposureNs}ns (origem=${if(jpegExposureNs!=null) "JPEG" else if(sensor?.exposureNs!=null) "Camera2" else "ausente"})"+
+            " · ISO=$iso (origem=${if(jpegIso!=null) "JPEG" else if(sensor?.iso!=null) (if(sensor.fromPreview) "Camera2 prévia" else "Camera2") else "ausente"})"+
+            " · exposição=${exposureNs}ns (origem=${if(jpegExposureNs!=null) "JPEG" else if(sensor?.exposureNs!=null) (if(sensor.fromPreview) "Camera2 prévia" else "Camera2") else "ausente"})"+
             " · Camera2 ISO/exposição=${sensor?.iso}/${sensor?.exposureNs}ns · AF/AE/AWB=${sensor?.af}/${sensor?.ae}/${sensor?.awb}"
         private fun fmt(v:Float)=String.format(Locale.US,"%.2f",v)
     }

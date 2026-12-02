@@ -175,7 +175,13 @@ class NovaCamera(
     private var evIndex = 0
     /** Compensação automática de contraluz (passos de EV), somada ao EV do usuário só quando ele está em 0. */
     private var backlightBoost = 0
-    private fun appliedEv() = evIndex + backlightBoost
+    /**
+     * Prévia do Noturno na tele fixada, no escuro: +EV só na prévia (vídeo do dono: 5× quase preto, 3× visível). Sai no disparo
+     * ([evForCapture]) para a rajada não ganhar exposição mais longa (o tremido já limita o quadro).
+     */
+    @Volatile private var nightPreviewBoost = 0
+    private fun appliedEv() = evIndex + backlightBoost + nightPreviewBoost
+    private fun evForCapture() = evIndex + backlightBoost
     /** Captura em andamento (rajada/bracketing): a contraluz automática não mexe no EV no meio. */
     @Volatile private var capturing = false
     /** Captura de foto em andamento (o leitor de QR pausa). */
@@ -473,7 +479,7 @@ class NovaCamera(
         mode = target
         if (remember) settings.lastMode = m
         resetFocusState()
-        evIndex = 0; backlightBoost = 0
+        evIndex = 0; backlightBoost = 0; nightPreviewBoost = 0
         if (!m.isPro) manual = ManualControls()
         if (rebind) bind()
     }
@@ -483,7 +489,7 @@ class NovaCamera(
         videoRecovery.reset()
         isFront = !isFront
         resetFocusState()
-        evIndex = 0; backlightBoost = 0
+        evIndex = 0; backlightBoost = 0; nightPreviewBoost = 0
         refreshLenses()
         if (rebind) bind()
     }
@@ -1392,7 +1398,12 @@ class NovaCamera(
     }
 
     /** Noturno e FOTO fixam a tele nativa (rajada rápida, sem troca de lente no escuro). */
-    private val telePinMode get() = mode == CaptureMode.NOITE || mode == CaptureMode.FOTO
+    /**
+     * Pro também: Diagnóstico 0.38.15 e foto do Pro a 5× — na sessão PRO o registro de zoom mostra "lente física 7 → 5 (zoom 5.06)":
+     * a câmera lógica trocou a tele pela principal e a foto de 5× era um recorte de 12 MP da principal (ruído e manchas), e o DNG
+     * saiu com o campo inteiro. Fixada a tele, o JPEG e o RAW vêm da lente de 5×.
+     */
+    private val telePinMode get() = mode == CaptureMode.NOITE || mode == CaptureMode.FOTO || mode == CaptureMode.PRO
 
     /** Tele fixada pelo Noturno sem foco: volta à lógica (o firmware pode usar outra lente com recorte). */
     private fun nightFocusFallback(route: String) {
@@ -1513,7 +1524,7 @@ class NovaCamera(
         resetFocusState()
         subjectTracking = true; userPointActive = true; zoomAtTap = zoomTarget
         trackedAfMode = af; trackedAe = aeRegions > 0
-        backlightBoost = 0
+        backlightBoost = 0; nightPreviewBoost = 0
         cam.cameraControl.setExposureCompensationIndex(appliedEv())
         cam.cameraControl.cancelFocusAndMetering()
         applyInterop()
@@ -1794,6 +1805,22 @@ class NovaCamera(
             b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
             b.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, night.iso)
             b.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, night.exposureNs)
+            // Com AE desligado o balanço de branco da câmera perde a referência de luz: os quadros do Noturno saíam
+            // azulados (Diagnóstico 0.36.8: referência B/G 1,25; o Pro, de quadro único, 0,90; Samsung 0,82). Trava o
+            // AWB no valor que a prévia (com AE ligado) já convergiu.
+            if (c.awbLockAvailable) b.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
+            // Noturno detalhado (teste): ISP com a menor redução de ruído por quadro; a fusão limpa o resto.
+            if (equivalent(zoomOnLens) >= com.novacamera.s24.core.NightLensPolicy.MIN_ZOOM)
+                com.novacamera.s24.core.NightDetail.reductionMode(settings.nightDetail, runCatching { Camera2CameraInfo.from(cam.cameraInfo)
+                    .getCameraCharacteristic(android.hardware.camera2.CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)?.toList() }.getOrNull())
+                    ?.let { b.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, it) }
+        } else if (mode == CaptureMode.NOITE && !isFront && !capturing) {
+            // Prévia do Noturno no escuro (vídeo do dono, 5×, f/3.4): quase preta com o AE a 30 fps. Deixa o AE usar
+            // até 15 fps (exposição de até ~66 ms) para a prévia e o AF verem mais luz. Só a prévia: a rajada tem a sua.
+            runCatching { Camera2CameraInfo.from(cam.cameraInfo).getCameraCharacteristic(
+                android.hardware.camera2.CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) }.getOrNull()
+                ?.firstOrNull { it.lower == 15 && it.upper == 30 }
+                ?.let { b.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
         } else if (m.manualExposure && c.manualSensor) {
             val iso = (m.iso ?: latestStats?.iso ?: 100).let { v -> c.isoRange?.let { v.coerceIn(it.lower, it.upper) } ?: v }
             val exp = (m.exposureNs ?: latestStats?.exposureNs ?: 16_666_666L)
@@ -1897,12 +1924,25 @@ class NovaCamera(
     }
 
     @Volatile private var lowLightFpsWarned = false
+    @Volatile private var lastGoodFocus: Float? = null
+    @Volatile private var lastGoodFocusAt = 0L
+    @Volatile private var previewSensor: com.novacamera.s24.core.CaptureOptics.Sensor? = null
     private var lastSensorReportMs = 0L
     @Volatile private var previewOptics: Pair<String?, Float?> = null to null
 
     private fun progressCallback(generation:Long) = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(session:CameraCaptureSession,request:CaptureRequest,result:TotalCaptureResult) {
             if (generation!=watchGeneration || !previewProgress.frame(generation)) return
+            // O callback de sessão do CameraX só recebe o pedido repetido (prévia): o resultado do quadro de foto (STILL_CAPTURE)
+            // do ImageCapture não chega aqui (Diagnóstico 0.38.x: "Camera2 ISO/exposição=null"). Guarda o último resultado da
+            // prévia, com a lente física ativa e AF/AE/AWB reais, para o diagnóstico e o planejador (ISO/exposição da prévia).
+            result.get(CaptureResult.SENSOR_TIMESTAMP)?.let { ts ->
+                val reportedPhysical=result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
+                val o=reportedPhysical?.let{result.physicalCameraResults[it]} ?: result
+                previewSensor=com.novacamera.s24.core.CaptureOptics.Sensor(ts,session.device.id,reportedPhysical,
+                    o.get(CaptureResult.LENS_FOCAL_LENGTH),o.get(CaptureResult.SENSOR_SENSITIVITY),o.get(CaptureResult.SENSOR_EXPOSURE_TIME),
+                    o.get(CaptureResult.CONTROL_AF_STATE),o.get(CaptureResult.CONTROL_AE_STATE),o.get(CaptureResult.CONTROL_AWB_STATE),fromPreview=true)
+            }
             if(request.get(CaptureRequest.CONTROL_CAPTURE_INTENT)==CaptureRequest.CONTROL_CAPTURE_INTENT_STILL_CAPTURE) {
                 val timestamp=result.get(CaptureResult.SENSOR_TIMESTAMP)
                 val reported=result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID)
@@ -1980,9 +2020,33 @@ class NovaCamera(
             val iso = opticalResult.get(CaptureResult.SENSOR_SENSITIVITY) ?: return
             val exp = opticalResult.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: return
             val focus = opticalResult.get(CaptureResult.LENS_FOCUS_DISTANCE) ?: 0f
-            if (heldFocusDiopters == null) lastAfState = result.get(CaptureResult.CONTROL_AF_STATE)
+            if (heldFocusDiopters == null) {
+                val afSt = result.get(CaptureResult.CONTROL_AF_STATE)
+                lastAfState = afSt
+                // Último foco confirmado pelo aparelho (focado/travado): reserva quando o AF não fecha no escuro.
+                if ((afSt == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED || afSt == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED) && focus > 0f) {
+                    lastGoodFocus = focus; lastGoodFocusAt = SystemClock.uptimeMillis()
+                }
+            }
             val stats = AutoStats(iso, exp, focus)
             latestStats = stats
+            // Ganho de brilho só na prévia (shader), proporcional ao ISO da prévia: 1× até ISO 1000, 2,4× a partir de ISO 2200. Só com o efeito
+            // de prévia ativo (Controles ao vivo ligados). A foto não muda.
+            if (mode == CaptureMode.NOITE && !isFront) {
+                val g = (1f + (iso - 1000f) / 1200f * 1.4f).coerceIn(1f, 2.4f)
+                portraitEffect?.let { e -> if (kotlin.math.abs(e.previewGain - g) > 0.05f) e.previewGain = g }
+            }
+            // Prévia do Noturno clareada no escuro (liga em ISO ≥ 1600 e só desliga abaixo de 800, para não oscilar).
+            if (mode == CaptureMode.NOITE && !isFront && !capturing && !isRecording) {
+                val dark = nightPinned && activeExtension == ExtensionMode.NONE && evIndex == 0 && !aeLocked && !userPointActive &&
+                    iso >= (if (nightPreviewBoost > 0) 800 else 1600)
+                val want = if (dark) NIGHT_PREVIEW_EV_STEPS else 0
+                if (want != nightPreviewBoost) {
+                    nightPreviewBoost = want
+                    handler.post { camera?.takeIf { it.cameraInfo.exposureState.isExposureCompensationSupported }
+                        ?.cameraControl?.setExposureCompensationIndex(appliedEv()) }
+                }
+            }
             // Vídeo na tele com pouca luz ([com.novacamera.s24.core.VideoTeleLight]): mede na 3× ou na 5× ativas.
             if (mode.isVideo && !isFront && currentLens?.physicalCameraId == null) {
                 val active = lenses.firstOrNull { it.physicalCameraId == physical }?.intrinsic
@@ -2262,32 +2326,41 @@ class NovaCamera(
         val exposure = cam.cameraInfo.exposureState
         var captureNote: String? = null
         var nightPlan: com.novacamera.s24.core.NightExposure.Plan? = null
+        var nightWhy = ""
         // FOTO no escuro de verdade: captura e processa com o motor do Noturno (que não muda).
         val autoNight = kind == JobKind.PHOTO && mode == CaptureMode.FOTO && activeExtension == ExtensionMode.NONE &&
             caps?.manualSensor == true && com.novacamera.s24.core.AutoNightPolicy.wanted(settings.autoNightPhoto,
                 latestStats?.iso, latestStats?.exposureNs, equivalent(zoomOnLens),
                 h != null && (h.powerSave || h.thermalStatus >= ThermalPolicy.MODERATE))
         if (autoNight) kind = JobKind.NIGHT
+        // Diagnóstico: o Noturno automático só não entrou porque o aparelho está quente ou em economia de energia.
+        if (!autoNight && settings.autoNightPhoto && kind == JobKind.PHOTO && mode == CaptureMode.FOTO && activeExtension == ExtensionMode.NONE &&
+            h != null && (h.powerSave || h.thermalStatus >= ThermalPolicy.MODERATE) &&
+            com.novacamera.s24.core.AutoNightPolicy.wanted(true, latestStats?.iso, latestStats?.exposureNs, equivalent(zoomOnLens), false))
+            captureNote = "Noturno automático em espera: aparelho quente ou economia de energia"
         var steps: List<Int> = when (kind) {
             JobKind.NIGHT -> {
                 val max = when {
                     h != null && h.thermalStatus >= ThermalPolicy.SEVERE -> 1
                     h != null && (h.powerSave || h.thermalStatus >= ThermalPolicy.MODERATE) -> 3
-                    else -> ModeResolver.nightFrames(equivalent(zoomOnLens))
+                    else -> com.novacamera.s24.core.NightDetail.frames(ModeResolver.nightFrames(equivalent(zoomOnLens)), settings.nightDetail, equivalent(zoomOnLens))
                 }
                 val st = latestStats
                 val c = caps
                 val stIso = st?.iso; val stExp = st?.exposureNs
                 if (max > 1 && c != null && c.manualSensor && stIso != null && stExp != null && activeExtension == ExtensionMode.NONE) {
                     val gyro = motion.rms()
-                    val limit = com.novacamera.s24.core.NightExposure.maxFrameNs(gyro, equivalent(zoomOnLens), c.opticalStabilization)
+                    val limit = com.novacamera.s24.core.NightExposure.maxFrameNs(gyro, equivalent(zoomOnLens), c.opticalStabilization,
+                        com.novacamera.s24.core.NightExposure.budgetFor(settings.nightLongFrames, gyro))
+                    nightWhy = " · tremido: limite=${limit / 1_000_000} ms, AE=${stExp / 1_000_000} ms, giroscópio=${gyro?.let { "%.3f".format(Locale.US, it) } ?: "n/d"} rad/s, OIS=${c.opticalStabilization}"
                     nightPlan = com.novacamera.s24.core.NightExposure.plan(stIso, stExp,
                         c.isoRange?.lower ?: 50, c.isoRange?.upper ?: 3200, c.exposureRangeNs?.upper ?: limit,
                         limit, max, com.novacamera.s24.core.NightExposure.steady(gyro))
                 }
                 val plan = nightPlan
                 if (plan != null) {
-                    captureNote = (if (autoNight) "Noturno automático: " else "Noturno: ") + plan.label
+                    captureNote = (if (autoNight) "Noturno automático: " else "Noturno: ") + plan.label +
+                        if (settings.nightDetail && equivalent(zoomOnLens) >= com.novacamera.s24.core.NightLensPolicy.MIN_ZOOM) " · detalhado (NR mínima do ISP)" else ""
                     List(plan.frames) { 0 }
                 } else {
                     val (n, note) = CaptureDecision.nightFrames(stIso, stExp, max)
@@ -2335,9 +2408,13 @@ class NovaCamera(
         }
         val mirror = isFront && settings.mirrorFrontPhoto
         val frames = ArrayList<CapturedFrame>()
-        val baseEv = appliedEv()
-        trace.mark("plano ${steps.size} quadros/outScale$outScale/SR$srFactor")
+        val hadPreviewBoost = nightPreviewBoost > 0
+        nightPreviewBoost = 0
+        val baseEv = evForCapture()
+        trace.mark("plano ${steps.size} quadros/outScale$outScale/SR$srFactor · exposição: ${nightPlan?.label ?: "automática do aparelho"}$nightWhy · quadros mais longos=${settings.nightLongFrames} · detalhado=${settings.nightDetail}")
         capturing = true
+        // A faixa de 15–30 fps é só da prévia: na rajada o AE não pode alongar o quadro (a 5× a mão o limite de tremido é ~12 ms).
+        if (mode == CaptureMode.NOITE) applyInterop()
         stillLease.begin(SystemClock.uptimeMillis(), (nightPlan?.exposureNs ?: 0L)/1_000_000L,steps.size)
         activePhotoTrace=trace
         val submitted=java.util.concurrent.atomic.AtomicBoolean(false)
@@ -2351,10 +2428,10 @@ class NovaCamera(
             trace.mark("rajada concluída ${frames.size}/${steps.size}");trace.publish("aquisição concluída, processamento pendente")
             if(ownsCapture) {
                 capturing = false
-                if (nightOverride != null) { nightOverride = null; applyInterop() }
+                if (nightOverride != null || mode == CaptureMode.NOITE) { nightOverride = null; applyInterop() }
                 if (srFactor > 1f && camera === cam) cam.cameraControl.setZoomRatio(cameraZoom(zoomOnLens))
                 releaseBurstFocus()
-                if (baseEv != appliedEv() || steps.any { it != 0 }) cam.cameraControl.setExposureCompensationIndex(baseEv)
+                if (hadPreviewBoost || baseEv != appliedEv() || steps.any { it != 0 }) cam.cameraControl.setExposureCompensationIndex(baseEv)
             }
             if (frames.isEmpty()) { if(ownsCapture) { listener.onPhotoSaved(null); listener.onMessage("A foto não foi capturada") }; return }
             if (settings.collectBursts && frames.size > 1) saveBurstFrames(kind.name.lowercase(Locale.US), frames.toList())
@@ -2396,7 +2473,7 @@ class NovaCamera(
                             val exif=androidx.exifinterface.media.ExifInterface(java.io.ByteArrayInputStream(snapshot.jpeg))
                             val jpegFocal=exif.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_FOCAL_LENGTH,0.0).toFloat().takeIf{it>0f}
                             val jpegEq=exif.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,0.0).toFloat().takeIf{it>0f}
-                            val sensor=synchronized(stillResults){stillResults.remove(imageTimestamp)}
+                            val sensor=synchronized(stillResults){stillResults.remove(imageTimestamp)} ?: previewSensor
                             val jpegIso=exif.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,0).takeIf{it>0}
                             val jpegExposureNs=exif.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME,0.0)
                                 .takeIf{it.isFinite() && it>0 && it<60}?.let{(it*1_000_000_000).toLong()}
@@ -2530,7 +2607,7 @@ class NovaCamera(
             night = kind == JobKind.NIGHT && !autoNight, frames = steps.size, equivalentZoom = equivalent(zoomOnLens), superRes = srFactor > 1f,
             userPoint = userPointActive, afAtPoint = afAtPoint, locked = aeLocked,
             manualFocus = mode.isPro && manual.focusDiopters != null, vendorExtension = activeExtension != ExtensionMode.NONE,
-            continuousSettled = (mode == CaptureMode.FOTO || mode == CaptureMode.RETRATO) && caps?.manualFocus == true &&
+            continuousSettled = (mode == CaptureMode.FOTO || mode == CaptureMode.RETRATO || mode == CaptureMode.NOITE) && caps?.manualFocus == true &&
                 lastAfState == CaptureResult.CONTROL_AF_STATE_PASSIVE_FOCUSED && (latestStats?.focusDiopters ?: 0f) > 0f,
             dark = latestStats?.let { it.iso >= 1600 || it.exposureNs >= 33_000_000L } == true)
         trace.mark("AF antes: estado=${lastAfState} foco=${latestStats?.focusDiopters} D ponto=${userPointActive}/${afAtPoint}")
@@ -2573,6 +2650,22 @@ class NovaCamera(
         val future = try { cam.cameraControl.startFocusAndMetering(action) } catch(e:Exception) {
             burstFocusHeld=false;trace.mark("AF rejeitado: ${e.javaClass.simpleName}; sem confirmação");return then()
         }
+        // AF que não fecha (escuro, f/3.4): em vez de fotografar com a lente ainda varrendo (AF_STATE=3 nos quadros, Diagnóstico
+        // 0.38.4), trava no último foco que o aparelho tinha confirmado há pouco e a rajada sai com foco estável.
+        val lockLastGood = { reason: String ->
+            if (!done) {
+                val good = lastGoodFocus?.takeIf { SystemClock.uptimeMillis() - lastGoodFocusAt < LAST_GOOD_FOCUS_MS && caps?.manualFocus == true }
+                if (plan.target == com.novacamera.s24.core.FocusPolicy.Target.CENTER && good != null) {
+                    done = true
+                    runCatching { cam.cameraControl.cancelFocusAndMetering() }
+                    heldFocusDiopters = good; burstFocusHeld = true
+                    val held = applyInterop()
+                    trace.mark("$reason: foco travado no último bom ${"%.2f".format(Locale.US, good)} D")
+                    val proceed = { if (activePhotoTrace === trace) then() else trace.publish("AF interrompido pela troca de sessão") }
+                    if (held != null) held.addListener({ proceed() }, main) else proceed()
+                } else go(reason)
+            }
+        }
         future.addListener({
             val result=runCatching { future.get().isFocusSuccessful }.getOrNull()
             if (camera !== cam || activePhotoTrace !== trace) return@addListener
@@ -2581,9 +2674,9 @@ class NovaCamera(
                 // O ponto volta a ficar parado pelo tempo escolhido, como num toque novo.
                 if(afAtPoint) (userAePoint ?: userPoint)?.let { scheduleFocusRelease(token, it) }
             }
-            go("AF callback: sucesso=$result")
+            if (result == true) go("AF callback: sucesso=true") else lockLastGood("AF callback: sucesso=$result")
         }, main)
-        handler.postDelayed({ go("AF limite de espera") }, plan.waitMs)
+        handler.postDelayed({ lockLastGood("AF limite de espera") }, plan.waitMs)
     }
 
     /** Depois da rajada: sem ponto do usuário, AF volta ao contínuo. */
@@ -3125,6 +3218,10 @@ class NovaCamera(
         @Volatile var sensorReport = "Nenhum resultado de prévia recebido"
             private set
         private const val MIN_FREE_BYTES = 300L * 1024 * 1024
+        /** Foco confirmado há menos que isto ainda vale como reserva. */
+        const val LAST_GOOD_FOCUS_MS = 15_000L
+        /** +1,5 EV (passo de 1/10) na prévia do Noturno escuro. */
+        const val NIGHT_PREVIEW_EV_STEPS = 15
         val ZOOM_CANDIDATES = listOf(0.6f, 1f, 3f, 5f, 10f, 20f, 30f)
         val VIDEO_FPS = listOf(24, 30, 60)
     }

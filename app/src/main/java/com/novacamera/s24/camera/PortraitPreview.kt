@@ -57,6 +57,11 @@ class PortraitPreviewEffect private constructor(
         get() = com.novacamera.s24.core.imaging.PhotoStyle(processor.tone, processor.warmth)
         set(v) { processor.tone = v.tone; processor.warmth = v.warmth }
 
+    /** Ganho de brilho da prévia (≥ 1); não afeta a foto. */
+    var previewGain: Float
+        get() = processor.gain
+        set(v) { processor.gain = v.coerceIn(1f, PREVIEW_GAIN_MAX) }
+
     /** Máscara em coordenadas do buffer da câmera (linha 0 = topo do quadro da análise). */
     fun updateMask(mask: ByteArray, w: Int, h: Int,atMs:Long=android.os.SystemClock.elapsedRealtime()) = processor.postMask(mask, w, h,atMs)
 
@@ -73,6 +78,7 @@ class PortraitPreviewEffect private constructor(
     fun releaseThen(done: () -> Unit) = processor.release(done)
 
     companion object {
+        const val PREVIEW_GAIN_MAX = 3f
         fun cinematic(style: com.novacamera.s24.processing.SignatureStyle?, onError: (Throwable) -> Unit): PortraitPreviewEffect {
             val main = Handler(android.os.Looper.getMainLooper())
             var reported = false
@@ -106,6 +112,8 @@ internal class PortraitGlProcessor(private val onFatal: (Throwable) -> Unit) : S
     @Volatile var blurEnabled = false
     @Volatile var tone = 0f
     @Volatile var warmth = 0f
+    /** Ganho de brilho só da prévia (1 = nada). Noturno no escuro: a prévia do app não tem a prévia noturna da Samsung. */
+    @Volatile var gain = 1f
     @Volatile private var released = false
 
     private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
@@ -329,6 +337,7 @@ internal class PortraitGlProcessor(private val onFatal: (Throwable) -> Unit) : S
             GLES20.glUniform1f(uniform(progFinal, "uOn"), maskBlend)
             GLES20.glUniform1f(uniform(progFinal, "uTone"), tone)
             GLES20.glUniform1f(uniform(progFinal, "uWarmth"), warmth)
+            GLES20.glUniform1f(uniform(progFinal, "uGain"), gain)
             val style=watermark?.takeIf { o.output.targets and androidx.camera.core.CameraEffect.VIDEO_CAPTURE != 0 }
             if (o.logo!=0 && o.logoRevision!=signatureRevision) {
                 GLES20.glDeleteTextures(1,intArrayOf(o.logo),0);o.logo=0
@@ -507,7 +516,7 @@ internal class PortraitGlProcessor(private val onFatal: (Throwable) -> Unit) : S
             #extension GL_OES_EGL_image_external : require
             precision highp float;
             uniform samplerExternalOES uCam; uniform sampler2D uBlur; uniform sampler2D uMask;
-            uniform sampler2D uLogo; uniform float uLogoOn;
+            uniform sampler2D uLogo; uniform float uLogoOn; uniform float uGain;
             uniform mat4 uTex; uniform vec2 uFlip; uniform float uOn; varying vec2 vUv;
             ${com.novacamera.s24.core.imaging.PhotoStyle.GLSL}
             void main() {
@@ -519,7 +528,9 @@ internal class PortraitGlProcessor(private val onFatal: (Throwable) -> Unit) : S
                     float w = (1.0 - m.r) * smoothstep(0.0, 0.35, m.a) * uOn;
                     c = mix(sharp, vec4(texture2D(uBlur, b).rgb * ${com.novacamera.s24.core.imaging.Portrait.BACKGROUND_KEEP}, 1.0), w);
                 }
-                vec3 rgb=applyStyle(c.rgb);
+                vec3 lit = c.rgb;
+                if (uGain > 1.001) { lit = lit * uGain; lit = lit / (1.0 + 0.2 * (uGain - 1.0) * lit); }
+                vec3 rgb=applyStyle(clamp(lit, 0.0, 1.0));
                 if(uLogoOn>0.5) {
                     vec4 logo=texture2D(uLogo,vec2(vUv.x,1.0-vUv.y));
                     rgb=rgb*(1.0-logo.a)+logo.rgb;

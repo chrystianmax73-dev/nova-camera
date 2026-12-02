@@ -1,3 +1,253 @@
+# 0.38.16 — Pro fixa a tele no 5× e galeria só avisa o scanner depois de liberar (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **1. Pro usava a lente principal a 5×** | Diagnóstico 0.38.15: na sessão PRO o registro de zoom traz `lente física 7 → 5 (zoom 5.061225)`. A câmera lógica trocou a tele (ID 7) pela principal (ID 5) e o 5× do Pro era recorte de 12 MP da principal (explica o ruído e as manchas do JPEG do Pro e o DNG com a sala inteira). `telePinMode` agora inclui PRO: com zoom ≥ 2,5× o Pro fixa a lente física nativa, como o Noturno e a Foto. |
+| **2. RAW por lente física (0.38.15)** | Todas as lentes (2, 5, 6, 7) anunciam `RAW capacidade=sim`; a lente 7 anuncia `RAW_SENSOR 4080×3060`. Anunciado, **não testado**: um RAW da lente 7 pode ou não ser entregue na prática. Com o Pro fixado na tele, o próximo DNG a 5× mostra isso. |
+| **3. Galeria** | `Diagnóstico`: `galeria não conferida … entrada não existe` (0.38.15). Causa provável: `write()` avisava o scanner (`scanFile`) com a entrada ainda pendente (arquivo com nome oculto); ao liberar, o arquivo é renomeado. Agora `insert` grava, libera o `IS_PENDING` e só depois chama `refresh`. **Hipótese, não confirmada.** |
+| **4. Noturno (mesma foto)** | 8 quadros, estado térmico 0, `limpeza clássica: σ=0,00` (a foto fundida já está limpa: sem efeito). Heap 416 MiB de 512 MiB depois do alinhamento de 8 quadros: pouca folga para 12 quadros. |
+| **Não verificado** | Pro fixado na tele no aparelho (manual de ISO/tempo com lente física); se a galeria passa a conferir. |
+
+# 0.38.15 — Diagnóstico: RAW por lente física (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | Em "Lentes físicas sob este ID" o Diagnóstico passa a trazer, por lente (IDs 2, 5, 6 e 7): `RAW (lente física): capacidade=sim/não · RAW_SENSOR máx.=… ` e a nota de que o recorte do zoom não é garantido no RAW. Só diagnóstico; a captura não mudou. |
+| **Por quê** | Pro com RAW a 5×, foto do dono (01/12 21:11): `NOVA_…211133_811.dng` (25,00 MB) e `.jpg` lado a lado, mas a miniatura/prévia do DNG mostra a **sala inteira (campo do sensor principal)**, enquanto o JPEG mostra as garrafas a 5×. O fluxo RAW não acompanhou o zoom nem a lente. Uma fusão em RAW só ajuda no 5× se o RAW vier da lente 7. |
+| **Não verificado** | O DNG em si (o dono mandou uma prévia, não o arquivo): distância focal/dimensões não confirmadas. Se a lente 7 entrega RAW a apps de terceiros: falta o Diagnóstico desta versão. |
+
+# 0.38.14 — Ganho de brilho na prévia do Noturno (shader) (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | `PortraitPreviewEffect.previewGain` (uniform `uGain` no shader final): no modo Noturno o ganho vai de 1× (ISO de prévia ≤ 1000) a 2,4× (≥ 2200), com ombro para não estourar, **antes** do tom/temperatura. Só a prévia; a foto não muda. Só existe com o efeito de prévia ativo (Configurações → Controles ao vivo ligados, como no vídeo do dono). |
+| **Por quê** | Vídeo do dono (01/12 20:32, Nova 0.38.13, 5×): a prévia segue **muito escura** (garrafa quase invisível) enquanto a da câmera nativa, na mesma sala, é clara. O AE chega aos limites do sensor (ISO 3200, 33–66 ms) e a compensação de +1,5 EV não tem para onde ir; só ganho digital depois do sensor resolve. |
+| **Foto (mesma noite, 0.38.13)** | Rodapé 1/24 s, ISO 2056: cor da madeira natural, sem o roxo da 0.38.12, grão moderado. |
+| **Observação** | No vídeo, "Tom +2" e "Temperatura −3" estavam ligados: aplicam-se à prévia **e à foto** (tom +: sombras mais densas; temperatura −: mais fria). Para comparar com a Samsung, zerar os dois. |
+| **Não verificado** | Quanto a prévia clareia no aparelho; ruído da prévia ampliado; a foto sai mais escura que a prévia (de propósito: só a prévia tem ganho). |
+
+# 0.38.13 — Volta o AE no 5× na mão (sem quadro curto) (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Defeito da 0.38.12 (meu)** | O "quadro curto" (limite de tremido < 70% do AE) criava um plano manual no 5×: foto do dono (01/12 à noite, 115 mm) com rodapé **1/50 s, ISO 3187** — escura, com grão forte e **cor roxa**. Plano manual = AE desligado + trava de AWB; a 0.38.4 mostrava `AE 41 ms, ISO 2056` e a foto era melhor. |
+| **Mudou** | Removido o ramo do quadro curto. Mantido: `BLUR_BUDGET_PX` 1,2 na mão (1×, onde a foto de 1/8 s saiu mole e a de 1/14 s nítida) e `budgetFor`. Teste: `naMaoNaTeleComAeMaisLongoQueOLimiteMantemOAe`. |
+| **Câmera nativa (vídeo do dono, 01/12 20:08)** | Na mesma sala, a prévia da Samsung em 5× fica **visível** e a foto do Noturno ("Segure firme", ~1 s) sai clara, de cor quente e com a veia da madeira. A Samsung tem prévia noturna própria; o app não tem acesso a ela. Prévia da Nova a 5× no escuro: não verificada nas versões 0.38.6+. |
+| **Não verificado** | Que a prévia clareie com a compensação de +1,5 EV (0.38.6); falta um vídeo curto da Nova nesta sala. |
+
+# 0.38.12 — Quadro do Noturno não passa do que a mão aguenta (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Correção do próprio registro** | A primeira versão deste item culpava "quadros mais longos". O dono avisou que essa opção, a "detalhado" e o "Noturno automático" estavam **desligados** (captura de Configurações). Então o quadro de 1/8 s veio do planejador **padrão**. |
+| **Evidência (fotos do dono, 01/12, 1×, a mesma mesa)** | Normal na mão, 1/14 s ISO 410: energia de bordas 35,2, texto legível. Noturno **na mão**, 1/8 s ISO 1024: **26,4** (−25%), texto ilegível. Noturno **apoiado**, 1/8 s ISO 284: **35,0**, legível. Com o orçamento de tremido antigo (2 px, OIS×4, giroscópio ~0,025) o limite a 1× dá ~123 ms = 1/8 s: é o que o planejador escolheu. |
+| **Mudou** | (1) `BLUR_BUDGET_PX` 2 → **1,2** (na mão: ~75–90 ms a 1×). (2) `budgetFor(longFrames, gyro)`: na mão sempre 1,2; apoiado 2 (padrão, quadros até 1 s) ou 4 (opção "mais longos"). (3) **Quadro curto:** quando o limite de tremido fica abaixo de 70% do tempo do AE (5× na mão: limite 12 ms, AE 41,6 ms), o plano usa quadros mais curtos (não menos que metade do AE), o ISO sobe até o máximo do sensor, e usa o máximo de quadros; se perder mais de 40% da luz, mantém o AE. Testes: `NightExposureTest` ajustado (3 expectativas do ajuste antigo) e `NightExposureLongFramesTest` (+5). |
+| **Não verificado** | Se a foto na mão fica tão nítida quanto a do modo normal; se o quadro curto a 5× rende mais que o de 41 ms (mais ruído por quadro, a fusão e a IA compensam?). Tudo vem de uma comparação de duas cenas. |
+
+# 0.38.11 — Faixa de 15–30 fps do Noturno só na prévia, não na rajada (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | A faixa de AE de 15–30 fps que a 0.38.2 colocou no modo Noturno (para clarear a prévia) agora vale **só fora da captura**: ao disparar, `applyInterop()` roda sem ela, e roda de novo ao terminar a rajada. Antes ela ficava ativa também nos quadros da rajada. |
+| **Por quê (hipótese)** | Fotos do dono (01/12, cama, 5×): a foto com o Noturno **automático** (modo Foto) saiu mais nítida que a do modo Noturno. A diferença que eu introduzi é essa: no modo Noturno o AE podia alongar o quadro até ~66 ms, e o Diagnóstico 0.38.4 mostra limite de tremido de 12 ms. O modo Foto com Noturno automático não tinha a faixa. **Não confirmado**; falta uma comparação sob as mesmas condições. |
+| **Medidas das três fotos (ordem enviada)** | Parede (HF) 2,81 / 2,27 / 1,94; energia de bordas na manta 15,1 / 19,4 / 26,7; p5 de luminância 0,09 em todas (sem véu). Não sei qual é qual (falta o dono dizer a ordem). |
+| **Não verificado** | Efeito no aparelho; se o AE volta ao tempo curto a tempo do primeiro quadro (o passo de foco leva ≥ 300 ms). |
+
+# 0.38.10 — Limpeza clássica de luminância no Noturno (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | Novo `core/imaging/SpatialDenoise` (bilateral de 13 pontos, só luminância, delta igual em R/G/B) e `Engine.spatialDenoiseInPlace`. No Noturno, roda na **base fundida, antes de gravar a base** (fora de `render`, para o recorte de região continuar igual ao da foto inteira — `RegionRenderTest`). σ medido no centro com `TileNoise.sigmaMulti`; abaixo de 1,5 não faz nada. Funciona com o aparelho quente, quando a IA espera. Trace: `limpeza clássica: σ=…`; etapa `limpeza clássica de luminância` nos tempos. Testes: `SpatialDenoiseTest` (+4). |
+| **Por quê** | Fotos do dono (01/12, cama, Nova × Samsung): a Nova tem grão de luminância bem visível na parede e perde o pelo da manta; a Samsung sai lisa e com o pelo. Sem Diagnóstico dessa foto (não sei se a IA rodou ou ficou na fila por calor). |
+| **Medido num protótipo no computador, na foto do dono (parede, 12 MP)** | Grão de luminância (HF) 3,76 → 2,45 (**−35%**); energia de bordas na manta 95%. As **manchas escuras** de 2–3 px da parede **continuam** (despeckle por mediana não as pegou). Ou seja: reduz o grão fino, não o resolve. Só a IA (NAFNet) trata as manchas, e ela depende do calor e da medida de ruído (0.38.9). |
+| **Não verificado no aparelho** | Tempo da etapa em 12 MP; se parece "aquarela"; quanto a foto real melhora. |
+
+# 0.38.9 — Foco de reserva na rajada, medida de ruído em duas escalas e motivo da IA adiada (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Arquivo | Mudou |
+|---|---|
+| `camera/NovaCamera.kt` | Guarda o último foco confirmado (AF focado/travado) por até 15 s. Se o AF ao centro não fecha (callback sem sucesso ou limite de espera), a rajada trava nesse foco (`heldFocusDiopters`, AF manual) em vez de sair com o AF varrendo. Trace: `AF …: foco travado no último bom X D`. |
+| `core/imaging/TileNoise.kt` | `sigmaMulti`: σ em duas escalas (fina e média 2×2; 2·σ₂). Ruído branco continua igual; grão manchado da fusão passa a aparecer. `clean()` usa a medida nova. `meanLuma`. |
+| `core/imaging/AiQuality.kt` | `aggregate`: percentil 75 dos blocos com luz (média ≥ 24); blocos pretos não puxam a medida para baixo. |
+| `processing/ProcessingQueue.kt` | `aiStats` usa `sigmaMulti` + `aggregate`. Quando a IA fica na fila por calor/economia/bateria, o relatório diz o motivo ("IA adiada: …"). |
+| `core/DenoisePolicy.kt` | `blockReason`: texto do motivo (térmico, bateria °C, economia, bateria baixa). |
+| **Sem mudança** | `TileGuard` já faz fallback para o bloco original/fundido (não deixa buraco preto) desde a 0.38.8. `DetailRestorer` já descarta bloco inconsistente pelo `DetailGate`. Memória: `DenoisePolicy.canRun` e o relatório de PSS já existem. |
+| Testes | `TileNoiseMultiTest` (+5), `DenoisePolicyTest` (+3). |
+| **Não verificado** | No aparelho: se travar o último foco bom melhora a nitidez; quantas fotos passam a ser tratadas pela IA com a medida nova (mais blocos = mais tempo e calor); a causa dos blocos pretos (a hipótese da IA continua sem confirmação). |
+
+# 0.38.8 — Blocos de IA com saída inválida (pretos/mosaico) agora são descartados (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Defeito** | Foto do dono (01/12, Noturno 5×, comparada com iPhone 15 Pro e Samsung S24 Ultra): **retângulos pretos e mosaico verde/magenta** nas áreas escuras da foto da Nova. Alinhados à grade de blocos de 256 px da IA. Causa provável: desde a 0.38.3 a IA do Noturno passou a rodar **forçada e sem pular blocos limpos**, e o NAFNet/Vulkan devolve lixo em blocos escuros; a aceitação só olhava bordas e deixava passar. É uma regressão minha. |
+| **Mudou** | `TileGuard.invalid`: bloco devolvido pela rede com brilho médio muito diferente do original (|Δ| > max(8, 25%)) ou > 20% de pixels zerados onde havia imagem é descartado e fica o original. O relatório da IA passa a trazer "saída inválida descartada=N". IA automática do Noturno volta a pular blocos limpos (`skipClean`); o pedido manual continua sem pular, mas protegido pelo guarda. Testes: `TileGuardTest` (+4). |
+| **Não verificado no aparelho** | Que a causa seja o NAFNet (não pude rodar a rede aqui); se o guarda pega todos os blocos ruins; o efeito do realce de detalhe do Noturno (0.38.7), que não pode gerar blocos pretos. |
+
+# 0.38.7 — Realce de detalhe no Noturno da tele e "Noturno detalhado" ligado por padrão (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | (1) O acabamento do Noturno com zoom ≥ 2,5× passa a aplicar `acabamento/detalhes` (`Detail.applyBand`: só luminância, preso ao mín/máx 3×3, portão de ruído), com o portão de ruído ×1,6. Antes o Noturno não tinha essa etapa ("Noturno não (ruído)"): os Diagnósticos mostram plano tonal, tons, crominância, trava de cor e estilo, sem "detalhes". Intensidade do `Detail.amountFor`: 0,3 (3×), 0,4 (5×), 0,6 (10×). (2) `night_detail` passa a vir **ligado** por padrão (NR mínima do ISP + 12 quadros). Quem já gravou a opção desligada continua desligado. |
+| **Por quê** | Fotos do dono (01/12, com luz, 5×): nítidas, mas sem a textura da Samsung. Medida nas duas fotos: variância do laplaciano na parede 37,4 → 28,5 entre uma e outra (enquadramentos parecidos, não idênticos). Nos Diagnósticos 0.38.2/0.38.4 as duas opções (`detalhado`, `quadros mais longos`) estavam **desligadas**. |
+| **Limite** | É realce de contraste fino do que já existe. Não devolve informação que o ISP do aparelho apagou no JPEG de cada quadro; só a fusão em RAW pode atacar isso. |
+| **Não verificado** | Quanto acrescenta em foto real; se amplifica grão no escuro (por isso o portão ×1,6). |
+
+# 0.38.6 — Prévia do Noturno clareada no escuro na tele fixada (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | No modo Noturno (traseira, lente física fixada, AE ligado, EV do usuário em 0, sem toque/AE travado), quando a prévia chega a ISO ≥ 1600 o app soma **+1,5 EV** à compensação de exposição só na prévia; desliga abaixo de ISO 800 (histerese). No disparo o EV volta ao valor do usuário (`evForCapture`) para a rajada não ganhar exposição mais longa. |
+| **Por quê** | Vídeo do dono (30/11): a 5,1× a prévia do Noturno fica quase preta; na lente de 3× e depois da queda para a lente automática ela é visível. O Diagnóstico mostra o quadro de prévia a 33–41 ms, com ISO alto, sem sobra. |
+| **Evidência a favor do resto do motor** | Foto do dono (01/12, 10:31, Noturno 5×, com luz): nítida, cor correta, letras e QR legíveis. A fusão, o foco e a cor funcionam com luz; o problema fica restrito ao escuro. |
+| **Não verificado** | Se o Samsung respeita a compensação com a lente física fixada, quanto clareia, e se os primeiros quadros da rajada ainda saem com a exposição da prévia clareada (o AE leva alguns quadros para voltar). |
+
+# 0.38.5 — Foto que ficava com IS_PENDING=1 na galeria (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | `MediaWriter.releasePending`: libera a entrada (IS_PENDING=0) e **confere** que ficou liberada, com até 4 tentativas; usada em `insert`, `insertBytes` e como última tentativa em `verify`. |
+| **Por quê** | Diagnóstico 0.38.4, foto de 48 MP: "galeria não conferida após 4 tentativas: ENOENT · entrada existe (tamanho 5373 KB, pendente=1)". A entrada continuava pendente depois do salvamento: some dos apps de galeria e não abre. O retorno de `resolver.update` não era conferido. |
+| **Achados do Diagnóstico 0.38.4** | (a) Camera2 prévia preenchida: físico 7 confirmado; ISO 2056 e 41,6 ms **batem** com o EXIF, então esses valores eram reais. (b) Noturno 5×: `tremido: limite=12 ms, AE=41 ms, giroscópio=0,050 rad/s`: o quadro do AE é ~3,5× maior que o limite de tremido; estimativa de borrão ≈ 0,05 × 13000 px × 0,0416 s ÷ 4 ≈ 7 px (orçamento 2 px). (c) `AF antes: estado=1`, pedido ao centro, `AF limite de espera@2003 ms`, e os 3 quadros saíram com AF=3 (varrendo). (d) Aparelho a 41 °C, térmico 2, bateria 18–19%: Noturno em 3 quadros e IA bloqueada pela regra de calor (o teste não foi feito frio). (e) A foto 48 MP caiu na lente de 3× (ID 6) a 5,06×. |
+| **Não verificado** | Se `releasePending` resolve o caso no aparelho; se o borrão da foto é tremido ou foco (falta o teste apoiado). |
+
+# 0.38.4 — Resultado real do Camera2 na prévia, motivo do plano de exposição, IA no Noturno e conferência da galeria (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **1. Metadados Camera2** | O callback de sessão do CameraX só recebe o pedido repetido (prévia); o resultado do quadro STILL_CAPTURE do `ImageCapture` não chega a ele, por isso `Camera2 ISO/exposição=null` em todas as fotos. Agora o último resultado da prévia (`TotalCaptureResult`: ISO, exposição, focal, AF/AE/AWB e `LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID`) é guardado e usado como **reserva** quando não há resultado da foto, com origem rotulada "Camera2 prévia". **Não é o resultado do quadro**: a exposição real de cada quadro da rajada com AE ligado continua desconhecida. |
+| **2. Exposição** | Sem mudança de regra (o limite de tremido física a 5× a mão fica em ~20–40 ms, abaixo de 1,4× o AE). O Diagnóstico passa a dizer **por quê**: "tremido: limite=… ms, AE=… ms, giroscópio=… rad/s, OIS=…". Tom/preto **não alterados**: nas fotos de 5× do dono p1=0,024 e p5=0,031 (sem véu). |
+| **3. IA no Noturno** | O Noturno (e o pedido manual) roda o NAFNet com força mínima 75%, sem pular blocos limpos; a troca só exige que as bordas não caiam. Calor, economia, bateria e orçamento seguem interrompendo (com aviso no relatório). |
+| **4. Galeria** | `MediaWriter.verify` tenta 4 vezes (150/300/450 ms) antes de falhar e, se falhar, diz se a entrada existe, o tamanho e `IS_PENDING`. |
+| **Não verificado no aparelho** | Tudo. A hipótese do `FileNotFoundException` (atraso do provedor de mídia) não foi provada: o novo relatório separa "arquivo sumiu" de "ainda não abre". |
+
+# 0.38.3 — IA manual não é mais pulada por "foto limpa" e não carrega o modelo com o aparelho quente (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | (1) **"Refinar foto inteira com IA" (pedido manual):** força mínima 75% e sem pular blocos "limpos", mesmo que o estimador diga σ baixo; a troca só exige que as bordas não caiam (não exige mais queda do σ). (2) **Calor:** `NcnnDenoiser` confere térmico/economia **antes** de carregar o modelo (antes: 2 s e ~250 MiB de carga para desistir no 1º bloco). |
+| **Por quê** | Fotos do dono (0.38.2, 5×): grão de luminância visível (HF ≈ 2,7–3,4/255), mas σ dos 9 blocos dá mediana 0,33 (3 blocos pretos) e mesmo só os blocos claros ficam em 0,99–1,33, abaixo do corte 1,2. O estimador (laplaciano) mede ruído pixel a pixel e não vê grão manchado da fusão. Diagnóstico 0.38.2: "NAFNet fallback por custo/temperatura … carga=2034ms … blocos=0/16" com térmico=2. |
+| **Não mudou** | A IA **automática** continua usando o corte atual (1,2): ajustar sem ver o efeito do NAFNet nesse grão seria chute. Primeiro compare no aparelho a mesma foto com e sem o botão manual. O Noturno, o foco e a prévia da 0.38.2 não mudaram. |
+| **Achados do Diagnóstico 0.38.2** | AF `HOLD` funcionou (foco 0,55 D mantido em 5× e 10×); estado térmico 2 com bateria a 40,7 °C → Noturno em **3 quadros** e IA pulada, pela regra de calor. `quadros mais longos=false` nessa sessão. O plano de exposição do Noturno é nulo quando o limite de tremido (OIS ×4, a 5× ≈ 20–40 ms) fica abaixo de 1,4× do tempo do AE (41,6 ms): em mão a 5× ele não alonga o quadro; só alonga apoiado (giroscópio < 0,012 rad/s). |
+| **Não verificado** | Se o NAFNet melhora esse grão; `galeria não conferida: FileNotFoundException` (aparece em uma foto de cada diagnóstico; falta saber se a foto existe na galeria). |
+
+# 0.38.2 — Noturno na tele: foco mantido e prévia mais clara no escuro (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | (1) **Foco:** no Noturno, se o AF contínuo já estava focado (PASSIVE_FOCUSED), a rajada mantém esse foco (`Target.HOLD`) em vez de pedir um novo foco ao centro. Se não estava, pede ao centro como antes, agora com limite de **2,0 s** (antes 1,2 s). (2) **Prévia:** no modo Noturno (traseira, AE ligado) o AE passa a poder usar a faixa de **15 a 30 fps**, o que permite exposição de prévia de até ~66 ms. |
+| **Por quê** | Diagnóstico 0.38.0 (2 fotos, 5×, escuro): "AF antes: estado=2 (focado)" e depois "AF solicitado CENTER limite1200ms → AF limite de espera": o novo pedido reiniciava a busca e não fechava a tempo. Vídeo de tela do dono: prévia quase preta no 5× e depois "A tele não focou… usa a lente automática". |
+| **Não verificado no aparelho** | Não sei se o Samsung respeita a faixa 15–30 fps na prévia, nem quanto clareia. Não sei se manter o foco antigo acerta o assunto quando o AF contínuo focou em outro objeto. A fusão, a cor e o tom não mudaram. `FocusPolicyTest` atualizado. |
+| **Ainda aberto** | A cor da foto difere da prévia (R/G de referência 1,14 e 0,88 em duas fotos da mesma cena); o AWB entre disparos varia. Sem correção nesta versão. |
+
+# 0.38.1 — Menos texto técnico na captura e na Revisão (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | Aviso da rajada: "Segure firme" sem contagem (antes "3/8"). Aviso de espera: "Aprimorando" (antes "Em processamento"). Revisão: some a linha "8 de 8 quadros fundidos" (a nota continua gravada na foto), texto do botão da IA mais curto e sem "σ"; "IA dispensada: foto já limpa" vira "A IA não era necessária: a foto já está limpa." |
+| **Não mudou** | Nada no processamento. A tela de Revisão continua existindo (o zoom com IA na região mora nela); só o texto mudou. |
+| **Achados do vídeo do dono (30/11, 5× no escuro, Noturno)** | (1) A tele não focou ("perto ou escuro demais") e a câmera usou a lente automática: rótulo "Tele 3× · 61 mm eq." com zoom 5,1×, foto mole. (2) Prévia quase preta no 5×. (3) IA dispensada por ruído σ=0,3: o NAFNet reduz ruído, não devolve detalhe. (4) Cor da parede: prévia R/G 1,14 B/G 0,85; Revisão 0,81 / 0,99 (tela comprimida, aproximado). **Causas não confirmadas; falta o Diagnóstico dessa foto.** |
+
+# 0.38.0 — Visual de vidro: seta de opções no topo e zoom até 10× com régua até 30× (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | (1) O botão de ferramentas do topo virou uma **seta** (⌄/⌃). O painel agora abre **logo abaixo da barra do topo** (antes embaixo) e ficou translúcido. As ferramentas são as mesmas de antes. (2) A fileira de zoom mostra **0,6 a 10×**; **20× e 30×** só aparecem com **toque longo** na fileira (ou toque no último número com zoom já acima de 10×) e recolhem sozinhos em 3 s. Arrastar continua dando zoom contínuo. Fundo da fileira e da bolha ativa mais translúcidos. |
+| **Não mudou** | Os stops 20×/30× já existiam (`ZOOM_CANDIDATES`); só foram escondidos da fileira normal. Nada no processamento da foto. |
+| **Não feito** | Flash, Noturno, timer e proporção no topo (hoje timer e proporção estão no painel); desfoque real do fundo (a Android não oferece vidro fosco simples em View, usei só transparência); menu de vídeo no estilo novo. |
+| **Não verificado no aparelho** | Compilação e testes unitários passam (`ZoomPresetsTest` +1). Posição do painel com recorte de câmera/ proporções 1:1 e 16:9, toque longo na fileira e legibilidade da transparência precisam de teste visual. |
+
+# 0.37.2 — Diagnóstico do plano de exposição do Noturno e fusão mais tolerante ao ruído extra do "Noturno detalhado" (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | (1) A linha "plano N quadros" do Diagnóstico passa a trazer a exposição planejada (quadros, tempo e ISO do `NightExposure`, ou "automática do aparelho"), "quadros mais longos" e "detalhado". (2) Com "Noturno detalhado" ligado, no Noturno com zoom >= 2,5×, o sigma da fusão é multiplicado por 1,4 (`NightDetail.SIGMA_SCALE`): a fusão aceita mais variação entre quadros e promedia mais o ruído extra. |
+| **Não mexi** | Com "Noturno detalhado" desligado o app é igual à 0.37.1. Tom e preto do Noturno, trava de cor, trava de AWB, Foto, Pro, vídeo, HDR, Retrato. |
+
+- **Medido na 0.37.1 (mesa, 5×, 8 quadros × 12 quadros com "detalhado"):** JPEG por quadro +24% (2,03 → 2,52 MB); ruído por quadro 0,0034 → ~0,0050 (+45%); sigma da fusão praticamente igual (2,2 e 3,0). A NR mínima do ISP **funcionou** (a conclusão anterior de "ignorada" vinha de um teste feito na 0.36.9). A cor ficou neutra (B/G 1,03 → 0,98), a textura da parede não subiu (0,0102 → 0,0091), grão e véu apareceram.
+- **Não mexi no preto:** o véu da foto da direita (p5 0,039 → 0,108) coincide com uma janela clara no quadro, que pode ser reflexo da lente e não do tom; sem evidência de que o tom causou, não alterei.
+- **Não verificado no aparelho.** Teste: mesma cena, "detalhado" ligado, comparar grão e textura com a foto de 12 quadros da 0.37.1.
+- Testes: `NightDetailTest` (+1).
+
+# 0.37.1 — Noturno: quadros mais longos (teste) e aviso quando o Noturno automático fica em espera (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Opção nova **Configurações → "Noturno: quadros mais longos (teste)"**, desligada por padrão: orçamento de tremido do `NightExposure` de 2 px para 4 px (`LONG_BUDGET_PX`), ou seja, quadros até 2× mais longos com ISO menor quando o giroscópio e a OIS permitem. Nota na captura quando o Noturno automático não entra por calor/economia ("em espera"). |
+| **Não mexi** | Com a opção desligada o app é igual à 0.37.0. Foto sem Noturno, Pro, vídeo, HDR, Retrato, tom, trava de cor, trava de AWB. |
+
+- **Par de ar-condicionado (3×, 69 mm, f/2.4, luz normal):** Samsung 1/8 s e ISO 320; Nova 1/30 s e ISO 1020–1377 (três fotos com "detalhado", "contraste" e "Noturno automático" alternadas: exposição idêntica em todas). Brilho e cor iguais; a Nova tem o texto do adesivo ilegível e grão no teto. Isto contraria a decisão da 0.37.0 de não mexer na exposição por quadro (medida num caso de 5× no escuro).
+- **Noturno automático:** só entra com exposição >= 25 ms, ISO >= 800 na tele e aparelho **não quente** (`powerSave` ou térmico >= moderado). Carregando a ~41 °C ele fica em espera, o que explica as três fotos com a mesma exposição.
+- **Não verificado no aparelho.** Teste: aparelho frio (sem carregar), "Noturno automático na Foto" ligado, "quadros mais longos" ligado e desligado, mesma cena; a nota da captura traz tempo e ISO.
+- Testes: `NightExposureTest` (+1).
+
+# 0.37.0 — Noturno detalhado (teste): menos redução de ruído do ISP e 12 quadros na tele (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Opção nova **Configurações → "Noturno detalhado (teste)"**, desligada por padrão. Ligada, no Noturno com zoom ≥ 2,5×: `NOISE_REDUCTION_MODE_MINIMAL` nos quadros da rajada (quando a câmera anuncia; no S24 Ultra anuncia 0–4) e 12 quadros em vez de 8 (`NightDetail`). |
+| **Não mexi** | Com a opção desligada o app é igual à 0.36.9. Foto, Pro, vídeo, HDR, Retrato, tom, trava de cor (0.36.8) e trava de AWB (0.36.9). |
+
+- **Por que:** na foto da mesa (5×, 0.36.9) a alta frequência da parede é 0,0031 (1500 px) contra 0,0145 da Samsung: o ruído já é baixo, falta textura. A suspeita é a redução de ruído do ISP em cada JPEG (Hasinoff et al., HDR+: raw "contorna a redução de ruído espacial do ISP"). Mais quadros e exposição maior (propostos antes) só baixariam um ruído que já é baixo; por isso a exposição por quadro não mudou.
+- **Não provado:** o ISP da Samsung pode ignorar `NOISE_REDUCTION_MODE_MINIMAL` no JPEG. O teste é A/B no aparelho, mesma cena, opção ligada e desligada; a nota da captura traz "detalhado (NR mínima do ISP)".
+- **Risco:** mais ruído por quadro e ~1 s a mais de captura; 12 quadros usam mais memória na fusão (8 quadros: heap 182 MiB de 512).
+- Testes: `NightDetailTest` (+2).
+
+# 0.36.9 — Noturno: trava o balanço de branco nos quadros da rajada (azulado vinha da câmera) (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Só o Noturno: nos quadros da rajada (AE desligado, ISO e tempo fixos) `CONTROL_AWB_LOCK=true`, no valor que a prévia (AE ligado) já convergiu. |
+| **Não mexi** | Foto, Pro, vídeo, HDR, Retrato, zoom, lentes; tom, brilho, denoise e detalhe; a trava de cor da 0.36.8 continua. |
+
+- **Diagnóstico da 0.36.8 (foto da mesa, Noturno 5×, 8 quadros):** "cor de referência R/G,B/G = 1,0345 / 1,2459". O quadro de referência já vem azulado da câmera (Pro de quadro único: 1,06 / 0,94; Samsung: 1,11 / 0,85). A trava de cor ancora na referência e por isso a 0.36.8 ficou mais azul (B/G dos meios-tons 1,09 → 1,20) com o vermelho corrigido (R/G 1,19 → 1,10). A hipótese "o desvio nasce na fusão" da 0.36.8 estava errada para esta captura.
+- **Hipótese desta versão (não provada):** com `AE_MODE_OFF` o AWB da câmera perde a referência; travar o AWB do valor convergido da prévia deve devolver a cor. Verificar com o próximo Diagnóstico ("cor de referência"): esperado B/G perto de 0,9.
+- Não verificado no aparelho.
+
+# 0.36.8 — Noturno: trava de cor (madeira rosada → cor do quadro de referência) (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Só o Noturno: `ChromaAnchor` (novo) mede R/G e B/G dos meios-tons do quadro de referência e do resultado e corrige a diferença (±15%, faixa morta de 3%, luminância preservada, altas luzes intactas). Referência guardada em `chromaRef` na sessão; aplicada no `render` depois da crominância das sombras. |
+| **Não mexi** | Foto, Pro, vídeo, HDR, Retrato, zoom, lentes; tom do Noturno (alvo 0,42), brilho, denoise e detalhe; nenhum balanço de branco novo. |
+
+- **Medido (mesa, 5×, ISO ~2050):** quadro de referência R/G 1,10 e B/G 0,90 (Samsung 1,12 e 0,82); Noturno saía 1,23 e 1,06. O tom do Noturno, rodado no computador sobre o quadro de referência, não muda a cor (1,10/0,90 → 1,11/0,89): o desvio nasce na fusão ou na limpeza de ruído, depois dela a trava corrige.
+- **Não verificado no aparelho** (o desvio de fato precisa ser confirmado numa foto nova). Não resolvido: brilho (mediana 0,25 contra 0,37 da Samsung; o tom do Noturno subtrai preto e escurece ~0,03) e detalhe fino. Testes: `ChromaAnchorTest` (+6).
+
+# 0.36.7 — Noturno/tele em pouca luz: sombras sem cor falsa e com um pouco de luz
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | `ShadowChroma.strengthFor` (cheia a partir de ISO 2000) e `ToneParams.lowLightLift` (também levanta as sombras, até 0,5 EV), só com ISO >= 800 em cena escura. |
+| **Não mexi** | Foto com luz boa, vídeo, HDR, Retrato, zoom, lentes, alvo do Noturno (0,42) e denoise/detalhe. |
+
+- Não verificado no aparelho. Testes: `ShadowChromaTest` (+1).
+
+# 0.36.6 — Trocas de modo sem tela preta: cobertura desfocada como a da Samsung (Claude; branch `ccr-7443eaac-tqygyg`; APK de teste build125 entregue)
+- **[Baixar ZIP com app-release.apk — build125 (1125)](https://github.com/chrystianmax73-dev/nova-camera/actions/runs/46202202223/artifacts/15285789951)**. Artefato 15285789951, 162824234 bytes; sha256:ae562b486e3948cbe0de49611eaad4c2da948382ff74bf3af341c2a5133b0546; fonte 610f945; expira 2026-12-28.
+  - **Atenção:** neste build o passo "Publicar prévia" do workflow criou também a pré-release pública [nova-test-125](https://github.com/chrystianmax73-dev/nova-camera/releases/tag/nova-test-125), com o mesmo APK. O passo roda em todo `workflow_dispatch` desta branch (já criou nova-test-57, 58 e 70 em outubro). O dono definiu "sem release" nos builds recentes; decidir se mantém a pré-release ou se o passo passa a exigir um parâmetro.
+  - **Build 124 falhou** (Python 3.14 no `ubuntu-latest`: o `torch==2.5.1` das conversões de IA não existe nele e os passos opcionais falhavam em silêncio). Corrigido no commit 610f945 fixando Python 3.12 (`actions/setup-python`). Modelos agora convertidos de verdade (20–50 s cada) e verificação do APK aprovada.
+- **Pedido do dono (28/11):** duas gravações de tela, Samsung × Nova. As trocas da Samsung (principalmente de lente e de modo) são suaves; o Nova precisa ser igualmente delicado, sem mexer no que já está perfeito (fotos, vídeo, qualidade).
+- **Medição quadro a quadro das duas gravações** (49 fps no Nova, 39 fps na Samsung):
+
+| Momento | Nova | Samsung |
+|---|---|---|
+| Abrir o app | preto 989 ms | preto 963 ms (igual) |
+| **FOTO → VÍDEO** | **preto 514 ms** | imagem desfocada, sem preto |
+| **CINEMA → NOTURNO → PRO** | **preto 682 ms** | imagem desfocada, sem preto |
+| Trocas de lente no zoom | salto de brilho 0,062 | salto de brilho 0,058 (igual) |
+| Maior intervalo entre quadros no zoom | 150 ms (1 vez), demais ≤ 100 ms | 63 ms |
+
+- **Causa:** o app já tinha uma cobertura (`showTransition`: última imagem desfocada enquanto a câmera religa), mas ela dependia só de `PreviewView.getBitmap()`. Nas trocas de modo a cobertura não aparecia e a prévia nova ainda não tinha quadro. A causa exata (bitmap nulo ou preto) não dá para ver por gravação de tela.
+- **Feito (só interface; nada de captura ou processamento):**
+  - A cobertura tenta `getBitmap()`; se vier nulo ou preto, busca o quadro pelo leitor PixelCopy (o mesmo do QR e do texto, que funciona no aparelho) e cobre com a imagem desfocada. `core/CoverFrame.kt` decide o que é "preto".
+  - A cobertura não some com o "transmitindo" velho da sessão que acabou de parar. Ela espera a prévia nova (ou 350 ms).
+  - Cada tentativa vai para o registro de vídeo do Diagnóstico ("Transição: cobertura por getBitmap" ou "…leitor" ou "…sem cobertura") e mostra a causa no próximo teste.
+- **Não corrigido:** abrir o app tem ~1 s de preto, igual à Samsung. As pequenas pausas de zoom (≤ 150 ms) não são das trocas de modo e ficam para outra rodada.
+- **Mudou × não mexi:** mudou só a cobertura visual das trocas de modo, de aspecto e de câmera. Não mexi em foto, vídeo, HDR, zoom, lentes nem processamento.
+- **Testes:** `CoverFrameTest` (+3); 469 no total e lint aprovados. Nada testado no aparelho.
+
+---
+
 # 0.36.5 — Tela da câmera a 60 Hz; pesquisa de calor registrada (Claude; branch `claude/nova-interface`; APK de teste build123 entregue)
 - **[Baixar ZIP com app-release.apk — build123 (1123)](https://github.com/chrystianmax73-dev/nova-camera/actions/runs/39534537026/artifacts/12316639339)**. Artefato 12316639339, 162822673 bytes; sha256:531b5b15c2228b9832f6f97916468a01a66711f5805c2bf2f4113a2a2fba38a8; fonte ed9e271 (gatilho b3c7936, restaurado em 04b118c); expira 2026-11-20; sem release.
 - **Pedido do dono (21/10, à noite):** "veja e pesquise, para que fique otimizado".

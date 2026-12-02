@@ -352,7 +352,7 @@ object Engine {
      * pixels confiáveis. Retorna a fração de pixels rejeitados.
      */
     fun mergeInto(frames: List<FrameSource>, out: Bitmap, a: Alignment, cancel: CancelToken, temporalNoise: Boolean = false,
-                  onNoise:((String)->Unit)?=null, progress: (Float) -> Unit): Float {
+                  sigmaScale: Float = 1f, onNoise:((String)->Unit)?=null, progress: (Float) -> Unit): Float {
         val w = out.width; val h = out.height
         val sw = min(w, 1024); val sh = min(h, 1024)
         val sx = (w - sw) / 2; val sy = (h - sh) / 2
@@ -360,8 +360,8 @@ object Engine {
         val used = frames.indices.filter { it > 0 && a.usable[it] }
         val spatial = Merge.estimateNoise(sample, sw, sh, correlated = temporalNoise)
         val temporal = Merge.temporalNoise(sample, used.take(2).map { k -> readAligned(frames[k], a, k, sx, sy, sw, sh, sample) })
-        val sigma = max(spatial, temporal)
-        onNoise?.invoke("sigma rejeição=$sigma níveis0..255 (espacial=$spatial, entre quadros=$temporal)")
+        val sigma = max(spatial, temporal) * sigmaScale
+        onNoise?.invoke("sigma rejeição=$sigma níveis0..255 (espacial=$spatial, entre quadros=$temporal" + if (sigmaScale != 1f) ", escala do Noturno detalhado=$sigmaScale)" else ")")
         var rejected = 0.0; var count = 0
         val total = tileCount(w, h)
         var done = 0
@@ -796,13 +796,13 @@ object Engine {
      * Detalhe fino da tele ([com.novacamera.s24.core.imaging.Detail]), em faixas com margem de 2
      * linhas (a vizinhança do desfoque não "vê" a borda da faixa). Devolve a fração alterada.
      */
-    fun detailInPlace(bmp: Bitmap, zoom: Float, cancel: CancelToken): Float {
+    fun detailInPlace(bmp: Bitmap, zoom: Float, cancel: CancelToken, sigmaScale: Float = 1f): Float {
         val amount = com.novacamera.s24.core.imaging.Detail.amountFor(zoom)
         if (amount <= 0f) return 0f
         val w = bmp.width; val h = bmp.height
         val (pw, ph) = (min(w, 1024)) to (min(h, 1024))
         val probe = IntArray(pw * ph).also { bmp.getPixels(it, 0, pw, (w - pw) / 2, (h - ph) / 2, pw, ph) }
-        val sigma = com.novacamera.s24.core.imaging.Detail.noiseSigma(probe, pw, ph)
+        val sigma = com.novacamera.s24.core.imaging.Detail.noiseSigma(probe, pw, ph) * sigmaScale
         val band = 256; val margin = 3
         var changed = 0L
         var y0 = 0
@@ -818,6 +818,31 @@ object Engine {
             y0 += band
         }
         return changed.toFloat() / (w.toLong() * h)
+    }
+
+    /**
+     * Limpeza clássica de luminância do Noturno ([com.novacamera.s24.core.imaging.SpatialDenoise]): não depende de IA, de GPU
+     * nem do estado térmico. σ medido no centro (duas escalas). Devolve o σ usado (0 = nada a limpar).
+     */
+    fun spatialDenoiseInPlace(bmp: Bitmap, cancel: CancelToken): Float {
+        val w = bmp.width; val h = bmp.height
+        val (pw, ph) = (min(w, 1024)) to (min(h, 1024))
+        val probe = IntArray(pw * ph).also { bmp.getPixels(it, 0, pw, (w - pw) / 2, (h - ph) / 2, pw, ph) }
+        val sigma = com.novacamera.s24.core.imaging.TileNoise.sigmaMulti(probe, pw, ph)
+        if (sigma < com.novacamera.s24.core.imaging.SpatialDenoise.MIN_SIGMA) return 0f
+        val band = 256; val margin = 2
+        var y0 = 0
+        while (y0 < h) {
+            if (cancel.cancelled) throw CancelledException()
+            val top = max(0, y0 - margin); val bottom = min(h, y0 + band + margin)
+            val rows = bottom - top
+            val buf = IntArray(w * rows).also { bmp.getPixels(it, 0, w, 0, top, w, rows) }
+            val validTop = y0 - top; val validBottom = min(rows, validTop + band)
+            com.novacamera.s24.core.imaging.SpatialDenoise.applyBand(buf, w, rows, sigma, validTop, validBottom)
+            bmp.setPixels(buf, validTop * w, w, 0, y0, w, validBottom - validTop)
+            y0 += band
+        }
+        return sigma
     }
 
     /** RGB médio (0..1) por blocos factor×factor, lido em faixas. */

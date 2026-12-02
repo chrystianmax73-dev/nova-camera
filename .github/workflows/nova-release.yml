@@ -17,6 +17,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # O ubuntu-latest passou para Python 3.14 (28/11): o torch==2.5.1 usado nas conversões de modelos de IA não
+      # existe nessa versão e os passos opcionais falhavam em silêncio, o APK saía sem os modelos e a verificação
+      # final reprovava. Os builds que funcionaram usavam 3.12.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
@@ -253,8 +259,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publicar prévia no repositório privado
-        # Esta branch entrega APK para validação, sem criar releases automaticamente.
-        if: github.event_name != 'push' || github.ref_name != 'codex/video-estabilidade-0-20'
+        # Desligado a pedido do dono (29/11): o APK vai só como artefato da execução, sem criar pré-releases públicas.
+        # Para voltar a publicar, troque a linha abaixo pela condição anterior.
+        if: ${{ false }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

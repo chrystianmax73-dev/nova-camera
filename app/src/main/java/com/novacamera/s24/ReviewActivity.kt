@@ -53,8 +53,7 @@ class ReviewActivity : NovaScreen() {
 
         compare = CompareView(this)
         content.addView(compare, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(8) })
-        if (s.note.isNotEmpty()) content.addView(caption(s.note))
-        content.addView(caption("Esta é a foto como está na galeria. Toque e segure para ver o original; dois dedos ampliam."))
+        content.addView(caption("Toque e segure para ver o original; dois dedos ampliam."))
         lateinit var compareButton: TextView
         compareButton = button("Comparar com o original") {
             compare.compareMode = !compare.compareMode
@@ -250,8 +249,7 @@ class ReviewActivity : NovaScreen() {
         when (st.state) {
             ProcessingQueue.RefineState.WAITING -> {
                 refineButton.text = "IA na fila…"
-                aiStatus.text = "Começa quando não houver foto processando, sem aquecimento e com bateria acima de 15% (ou carregando). " +
-                    "Melhor com o celular no carregador."
+                aiStatus.text = "Na fila: começa quando o aparelho estiver frio. Melhor no carregador."
             }
             ProcessingQueue.RefineState.RUNNING -> {
                 refineButton.text = "Refinando com IA · ${(st.fraction * 100).roundToInt()}%"
@@ -265,7 +263,9 @@ class ReviewActivity : NovaScreen() {
             }
             ProcessingQueue.RefineState.FAILED -> {
                 refineButton.text = "Refinar foto inteira com IA"
-                if (st.detail.isNotBlank()) aiStatus.text = "Última tentativa da IA não concluiu: " + st.detail.substringBefore(" · ")
+                if (st.detail.isNotBlank()) aiStatus.text =
+                    if (st.detail.startsWith("IA dispensada: foto já limpa")) "A IA não era necessária: a foto já está limpa."
+                    else "A IA não concluiu desta vez."
             }
             ProcessingQueue.RefineState.NONE -> {
                 refineButton.text = "Refinar foto inteira com IA"

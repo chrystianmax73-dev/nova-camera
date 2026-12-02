@@ -1,3 +1,69 @@
+# 0.37.2 — Diagnóstico do plano de exposição do Noturno e fusão mais tolerante ao ruído extra do "Noturno detalhado" (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | (1) A linha "plano N quadros" do Diagnóstico passa a trazer a exposição planejada (quadros, tempo e ISO do `NightExposure`, ou "automática do aparelho"), "quadros mais longos" e "detalhado". (2) Com "Noturno detalhado" ligado, no Noturno com zoom >= 2,5×, o sigma da fusão é multiplicado por 1,4 (`NightDetail.SIGMA_SCALE`): a fusão aceita mais variação entre quadros e promedia mais o ruído extra. |
+| **Não mexi** | Com "Noturno detalhado" desligado o app é igual à 0.37.1. Tom e preto do Noturno, trava de cor, trava de AWB, Foto, Pro, vídeo, HDR, Retrato. |
+
+- **Medido na 0.37.1 (mesa, 5×, 8 quadros × 12 quadros com "detalhado"):** JPEG por quadro +24% (2,03 → 2,52 MB); ruído por quadro 0,0034 → ~0,0050 (+45%); sigma da fusão praticamente igual (2,2 e 3,0). A NR mínima do ISP **funcionou** (a conclusão anterior de "ignorada" vinha de um teste feito na 0.36.9). A cor ficou neutra (B/G 1,03 → 0,98), a textura da parede não subiu (0,0102 → 0,0091), grão e véu apareceram.
+- **Não mexi no preto:** o véu da foto da direita (p5 0,039 → 0,108) coincide com uma janela clara no quadro, que pode ser reflexo da lente e não do tom; sem evidência de que o tom causou, não alterei.
+- **Não verificado no aparelho.** Teste: mesma cena, "detalhado" ligado, comparar grão e textura com a foto de 12 quadros da 0.37.1.
+- Testes: `NightDetailTest` (+1).
+
+# 0.37.1 — Noturno: quadros mais longos (teste) e aviso quando o Noturno automático fica em espera (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Opção nova **Configurações → "Noturno: quadros mais longos (teste)"**, desligada por padrão: orçamento de tremido do `NightExposure` de 2 px para 4 px (`LONG_BUDGET_PX`), ou seja, quadros até 2× mais longos com ISO menor quando o giroscópio e a OIS permitem. Nota na captura quando o Noturno automático não entra por calor/economia ("em espera"). |
+| **Não mexi** | Com a opção desligada o app é igual à 0.37.0. Foto sem Noturno, Pro, vídeo, HDR, Retrato, tom, trava de cor, trava de AWB. |
+
+- **Par de ar-condicionado (3×, 69 mm, f/2.4, luz normal):** Samsung 1/8 s e ISO 320; Nova 1/30 s e ISO 1020–1377 (três fotos com "detalhado", "contraste" e "Noturno automático" alternadas: exposição idêntica em todas). Brilho e cor iguais; a Nova tem o texto do adesivo ilegível e grão no teto. Isto contraria a decisão da 0.37.0 de não mexer na exposição por quadro (medida num caso de 5× no escuro).
+- **Noturno automático:** só entra com exposição >= 25 ms, ISO >= 800 na tele e aparelho **não quente** (`powerSave` ou térmico >= moderado). Carregando a ~41 °C ele fica em espera, o que explica as três fotos com a mesma exposição.
+- **Não verificado no aparelho.** Teste: aparelho frio (sem carregar), "Noturno automático na Foto" ligado, "quadros mais longos" ligado e desligado, mesma cena; a nota da captura traz tempo e ISO.
+- Testes: `NightExposureTest` (+1).
+
+# 0.37.0 — Noturno detalhado (teste): menos redução de ruído do ISP e 12 quadros na tele (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Opção nova **Configurações → "Noturno detalhado (teste)"**, desligada por padrão. Ligada, no Noturno com zoom ≥ 2,5×: `NOISE_REDUCTION_MODE_MINIMAL` nos quadros da rajada (quando a câmera anuncia; no S24 Ultra anuncia 0–4) e 12 quadros em vez de 8 (`NightDetail`). |
+| **Não mexi** | Com a opção desligada o app é igual à 0.36.9. Foto, Pro, vídeo, HDR, Retrato, tom, trava de cor (0.36.8) e trava de AWB (0.36.9). |
+
+- **Por que:** na foto da mesa (5×, 0.36.9) a alta frequência da parede é 0,0031 (1500 px) contra 0,0145 da Samsung: o ruído já é baixo, falta textura. A suspeita é a redução de ruído do ISP em cada JPEG (Hasinoff et al., HDR+: raw "contorna a redução de ruído espacial do ISP"). Mais quadros e exposição maior (propostos antes) só baixariam um ruído que já é baixo; por isso a exposição por quadro não mudou.
+- **Não provado:** o ISP da Samsung pode ignorar `NOISE_REDUCTION_MODE_MINIMAL` no JPEG. O teste é A/B no aparelho, mesma cena, opção ligada e desligada; a nota da captura traz "detalhado (NR mínima do ISP)".
+- **Risco:** mais ruído por quadro e ~1 s a mais de captura; 12 quadros usam mais memória na fusão (8 quadros: heap 182 MiB de 512).
+- Testes: `NightDetailTest` (+2).
+
+# 0.36.9 — Noturno: trava o balanço de branco nos quadros da rajada (azulado vinha da câmera) (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Só o Noturno: nos quadros da rajada (AE desligado, ISO e tempo fixos) `CONTROL_AWB_LOCK=true`, no valor que a prévia (AE ligado) já convergiu. |
+| **Não mexi** | Foto, Pro, vídeo, HDR, Retrato, zoom, lentes; tom, brilho, denoise e detalhe; a trava de cor da 0.36.8 continua. |
+
+- **Diagnóstico da 0.36.8 (foto da mesa, Noturno 5×, 8 quadros):** "cor de referência R/G,B/G = 1,0345 / 1,2459". O quadro de referência já vem azulado da câmera (Pro de quadro único: 1,06 / 0,94; Samsung: 1,11 / 0,85). A trava de cor ancora na referência e por isso a 0.36.8 ficou mais azul (B/G dos meios-tons 1,09 → 1,20) com o vermelho corrigido (R/G 1,19 → 1,10). A hipótese "o desvio nasce na fusão" da 0.36.8 estava errada para esta captura.
+- **Hipótese desta versão (não provada):** com `AE_MODE_OFF` o AWB da câmera perde a referência; travar o AWB do valor convergido da prévia deve devolver a cor. Verificar com o próximo Diagnóstico ("cor de referência"): esperado B/G perto de 0,9.
+- Não verificado no aparelho.
+
+# 0.36.8 — Noturno: trava de cor (madeira rosada → cor do quadro de referência) (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | Só o Noturno: `ChromaAnchor` (novo) mede R/G e B/G dos meios-tons do quadro de referência e do resultado e corrige a diferença (±15%, faixa morta de 3%, luminância preservada, altas luzes intactas). Referência guardada em `chromaRef` na sessão; aplicada no `render` depois da crominância das sombras. |
+| **Não mexi** | Foto, Pro, vídeo, HDR, Retrato, zoom, lentes; tom do Noturno (alvo 0,42), brilho, denoise e detalhe; nenhum balanço de branco novo. |
+
+- **Medido (mesa, 5×, ISO ~2050):** quadro de referência R/G 1,10 e B/G 0,90 (Samsung 1,12 e 0,82); Noturno saía 1,23 e 1,06. O tom do Noturno, rodado no computador sobre o quadro de referência, não muda a cor (1,10/0,90 → 1,11/0,89): o desvio nasce na fusão ou na limpeza de ruído, depois dela a trava corrige.
+- **Não verificado no aparelho** (o desvio de fato precisa ser confirmado numa foto nova). Não resolvido: brilho (mediana 0,25 contra 0,37 da Samsung; o tom do Noturno subtrai preto e escurece ~0,03) e detalhe fino. Testes: `ChromaAnchorTest` (+6).
+
+# 0.36.7 — Noturno/tele em pouca luz: sombras sem cor falsa e com um pouco de luz
+
+| Mudou × não mexi | Detalhes |
+|---|---|
+| **Mudou** | `ShadowChroma.strengthFor` (cheia a partir de ISO 2000) e `ToneParams.lowLightLift` (também levanta as sombras, até 0,5 EV), só com ISO >= 800 em cena escura. |
+| **Não mexi** | Foto com luz boa, vídeo, HDR, Retrato, zoom, lentes, alvo do Noturno (0,42) e denoise/detalhe. |
+
+- Não verificado no aparelho. Testes: `ShadowChromaTest` (+1).
+
 # Etapa 0.36.2 (Claude) — vídeo tele no escuro
 - **Feito:** `VideoTeleLight` segura 4,9× na 3× com pouca luz (via `lightZoom` em `sendZoom`, no bind e em `watchInitialZoom`).
 - **Proposta pendente, a decidir com o dono — "Vídeo noturno":**

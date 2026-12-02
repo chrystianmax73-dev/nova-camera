@@ -8,6 +8,11 @@ import kotlin.math.roundToInt
 object ZoomPresets {
     val PRESETS = listOf(0.6f, 1f, 3f, 5f, 10f, 20f, 30f)
 
+    /** Fileira normal: até 10×, como no iPhone. 20× e 30× só aparecem na fileira expandida (toque longo). */
+    const val MAIN_MAX = 10f
+
+    fun collapsed(stops: List<Float>): List<Float> = stops.filter { it <= MAIN_MAX + EPSILON }.ifEmpty { stops.take(1) }
+
     /** Tolerância para faixas como 0.6000001..99.99999 reportadas em ponto flutuante. */
     private const val EPSILON = 0.01f
 

@@ -232,6 +232,8 @@ object ProcessingQueue {
     @Volatile var aiDenoise = false
     /** Perfil de tom "Contraste" (preto firme e contraste local); fica gravado em cada sessão. */
     @Volatile var contrastProfile = false
+    /** Noturno detalhado (teste): a fusão tolera o ruído extra dos quadros com NR mínima do ISP ([com.novacamera.s24.core.NightDetail]). */
+    @Volatile var nightDetail = false
 
     val pending: Int get() = synchronized(queued) { queued.size } + (if (current != null) 1 else 0)
     fun canAccept() = pending < MAX_PENDING
@@ -490,6 +492,12 @@ object ProcessingQueue {
             }
             // Com aquecimento severo, a fusão multiquadro é pulada (um quadro só, processamento leve).
             val frames = if (h != null && h.thermalStatus >= ThermalPolicy.SEVERE) orderedFrames.take(1) else orderedFrames
+            // Noturno: guarda a cor do quadro de referência (meios-tons) para a trava de cor do acabamento.
+            if (job.kind == JobKind.NIGHT) runCatching {
+                com.novacamera.s24.core.imaging.ChromaAnchor.stats(Engine.preview(orig, 384).first)?.let {
+                    session.meta.setProperty(CHROMA_REF_KEY, it.encode()); job.trace?.mark("cor de referência R/G,B/G=${it.encode()}")
+                }
+            }
 
             // 2. Fusão (orientação do sensor), lendo os quadros por faixas.
             var base: Bitmap
@@ -529,6 +537,7 @@ object ProcessingQueue {
                     base = Bitmap.createBitmap(sources[0].width, sources[0].height, Bitmap.Config.ARGB_8888)
                     if (job.kind.merges) {
                         val rejected = Engine.mergeInto(sources, base, a, job.cancel, temporalNoise = temporalNoise,
+                            sigmaScale = if (job.kind == JobKind.NIGHT) com.novacamera.s24.core.NightDetail.sigmaScale(nightDetail, job.zoom) else 1f,
                             onNoise={job.trace?.mark("fusão: $it; ruído alinhamento=${a.noise} escala0..1 · por par=${a.pairNoise}")}) { progress(0.2f + 0.45f * it, "Reduzindo ruído") }
                         val n = a.usedFrames
                         job.trace?.mark("fusão temporal: usados=$n/${frames.size}, ruído alinhamento=${a.noise}, rejeição=$rejected, correlação=$temporalNoise, inseguro=${a.unsafe}")
@@ -580,6 +589,9 @@ object ProcessingQueue {
             val aiLater = com.novacamera.s24.core.AiAutoPolicy.wanted(aiDenoise,
                 job.kind == JobKind.NIGHT || job.kind == JobKind.PORTRAIT, job.kind == JobKind.FOOD, job.zoom,
                 job.imagingFacts.iso ?: jpegIso(frame0.jpeg), base.width.toLong() * base.height) && NcnnDenoiser.available(context)
+            // Noturno: limpeza clássica de luminância na base fundida, antes de gravar (funciona com o aparelho quente, quando a IA espera;
+            // fica fora de `render` para o recorte de região continuar idêntico ao da foto inteira).
+            if (job.kind == JobKind.NIGHT) timed(job,"limpeza clássica de luminância") { Engine.spatialDenoiseInPlace(base, job.cancel).also { job.trace?.mark("limpeza clássica: σ=${"%.2f".format(Locale.US, it)}") } }
             timed(job,"codificação/gravação base") { MediaWriter.writeFile(session.base, base, if (aiLater) 98 else 95) }
 
             // 3. Retrato: segmentação + máscara refinada (guardada para reedição).
@@ -670,6 +682,7 @@ object ProcessingQueue {
     }
 
     private const val AI_KEY = "ai"
+    private const val CHROMA_REF_KEY = "chromaRef"
     private const val AI_PENDING = "pending"
     /** A rede já rodou e a base foi regravada; falta só o acabamento e a troca na galeria. */
     private const val AI_BASE = "base"
@@ -731,7 +744,12 @@ object ProcessingQueue {
         refineContext = context
         if (!aiDenoise) synchronized(refines) { refines.retainAll(manualRefines) }
         // Espera a próxima foto ou a mudança de temperatura/bateria ([heat]).
-        if (!com.novacamera.s24.core.DenoisePolicy.allowed(heat)) return
+        if (!com.novacamera.s24.core.DenoisePolicy.allowed(heat)) {
+            // Fica na fila e retoma quando o estado mudar; o Diagnóstico diz por quê.
+            if (synchronized(refines) { refines.isNotEmpty() })
+                NcnnDenoiser.noteDecision("IA adiada: ${com.novacamera.s24.core.DenoisePolicy.blockReason(heat)}; a foto fica na fila e a IA roda quando o aparelho permitir")
+            return
+        }
         val id = synchronized(refines) { refines.removeFirstOrNull() } ?: return
         val manual = synchronized(refines) { manualRefines.remove(id) }
         val session = session(context, id)
@@ -764,15 +782,19 @@ object ProcessingQueue {
                 val budget = com.novacamera.s24.core.DenoisePolicy.MANUAL
                 // Mede antes, age na medida, prova depois ([AiQuality]); recusada, a galeria fica como está.
                 val before = aiStats(bmp!!)
-                val strength = com.novacamera.s24.core.imaging.AiQuality.strengthFor(before.noise)
+                // Pedido do usuário ("Refinar foto inteira com IA"): roda sempre. O estimador de ruído só vê ruído pixel a pixel
+                // e não enxerga o grão manchado da fusão (Diagnóstico 0.38.2: σ=0,3 numa foto com grão visível).
+                // Noturno: o grão manchado da fusão passa pelo estimador como "limpo"; a IA roda mesmo assim (calor/orçamento seguem valendo).
+                val force = manual || session.kind == JobKind.NIGHT
+                val strength = com.novacamera.s24.core.imaging.AiQuality.strengthFor(before.noise, force)
                 if (strength <= 0f) skipReason = "IA dispensada: foto já limpa (ruído σ=${"%.1f".format(Locale.US, before.noise)})"
-                else if (!NcnnDenoiser.denoiseAuto(context, bmp!!, strength, token, budget) { refineFraction = 0.9f * it }) {
+                else if (!NcnnDenoiser.denoiseAuto(context, bmp!!, strength, token, budget, skipClean = !manual) { refineFraction = 0.9f * it }) {
                     skipReason = NcnnDenoiser.report; dirty = true
                 } else {
                     val after = aiStats(bmp!!)
                     val measured = "ruído σ ${"%.1f".format(Locale.US, before.noise)}→${"%.1f".format(Locale.US, after.noise)}, " +
                         "bordas ${"%.0f".format(Locale.US, before.edges)}→${"%.0f".format(Locale.US, after.edges)}, força ${(strength * 100).toInt()}%"
-                    if (!com.novacamera.s24.core.imaging.AiQuality.accept(before, after)) {
+                    if (!com.novacamera.s24.core.imaging.AiQuality.accept(before, after, requireNoiseDrop = !force)) {
                         skipReason = "IA recusada pela validação ($measured); foto mantida · ${NcnnDenoiser.report}"; dirty = true
                     } else {
                         NcnnDenoiser.noteDecision("IA aceita ($measured) · ${NcnnDenoiser.report}")
@@ -893,10 +915,12 @@ object ProcessingQueue {
         val n = 288
         val tile = IntArray(n * n)
         val sigmas = ArrayList<Float>()
+        val means = ArrayList<Float>()
         if (bmp.width >= n && bmp.height >= n) for (gy in 1..3) for (gx in 1..3) {
             val x = ((bmp.width - n) * gx / 4); val y = ((bmp.height - n) * gy / 4)
             bmp.getPixels(tile, 0, n, x, y, n, n)
-            sigmas += com.novacamera.s24.core.imaging.TileNoise.sigma(tile, n, n)
+            sigmas += com.novacamera.s24.core.imaging.TileNoise.sigmaMulti(tile, n, n)
+            means += com.novacamera.s24.core.imaging.TileNoise.meanLuma(tile)
         }
         val w = bmp.width - bmp.width % 4; val h = bmp.height - bmp.height % 4
         val small = IntArray((w / 4) * (h / 4))
@@ -911,7 +935,7 @@ object ProcessingQueue {
             y += r
         }
         return com.novacamera.s24.core.imaging.AiQuality.Stats(
-            com.novacamera.s24.core.imaging.AiQuality.median(sigmas.toFloatArray()),
+            com.novacamera.s24.core.imaging.AiQuality.aggregate(sigmas.toFloatArray(), means.toFloatArray()),
             com.novacamera.s24.core.imaging.AiQuality.edgeEnergy(small, w / 4, h / 4))
     }
 
@@ -1011,9 +1035,10 @@ object ProcessingQueue {
         var tone: com.novacamera.s24.core.imaging.Adaptive.Plan? = null
         var lowLight: com.novacamera.s24.core.imaging.Adaptive.Plan? = null
         var profile: com.novacamera.s24.core.imaging.Adaptive.Plan? = null
+        var chroma: FloatArray? = null
         var region: Engine.Region? = null
         val recorded get() = tone != null
-        fun at(region: Engine.Region) = RenderPlans().also { it.tone = tone; it.lowLight = lowLight; it.profile = profile; it.region = region }
+        fun at(region: Engine.Region) = RenderPlans().also { it.tone = tone; it.lowLight = lowLight; it.profile = profile; it.chroma = chroma; it.region = region }
     }
 
     fun render(session: Session, bmp: Bitmap, tone: Float, blur: Float, cancel: CancelToken, trace: com.novacamera.s24.core.PhotoTrace? = null,
@@ -1028,8 +1053,12 @@ object ProcessingQueue {
         else Engine.planTone(bmp, kind.tone, session.zoom) }.also { plans?.tone = it }
         // Tele (3×/5×/10×): detalhe fino antes do tom (o tom não realça o que foi recuperado). Também no
         // HDR e no Retrato (foto real: cacto 5× pelo HDR saía sem o realce). Noturno não (ruído).
+        // Noturno na tele (≥ 2,5×) também: o realce é só de luminância, preso à vizinhança 3×3 e com portão de ruído; aqui o portão
+        // sobe (×1,6) porque o grão manchado da fusão passa despercebido pelo estimador (Diagnóstico 0.38.2).
         if (kind == JobKind.PHOTO || kind == JobKind.ZOOM || kind == JobKind.HDR || kind == JobKind.PORTRAIT)
             step("acabamento/detalhes") { Engine.detailInPlace(bmp, session.zoom, cancel) }
+        else if (kind == JobKind.NIGHT && session.zoom >= com.novacamera.s24.core.NightLensPolicy.MIN_ZOOM)
+            step("acabamento/detalhes") { Engine.detailInPlace(bmp, session.zoom, cancel, sigmaScale = 1.6f) }
         step("acabamento/tons") { Engine.toneInPlace(bmp, plan, tone, kind == JobKind.FOOD, cancel, if (replay) region else null) { progress(0.5f * it) } }
         // Pouca luz na foto comum (o Noturno tem o próprio clareamento; Food fica como está).
         if (kind == JobKind.PHOTO || kind == JobKind.ZOOM || kind == JobKind.HDR || kind == JobKind.PORTRAIT)
@@ -1049,6 +1078,14 @@ object ProcessingQueue {
         // ISO alto: sombras sem manchas roxas/azuis de ruído de cor — antes do desfoque do retrato,
         // que transformaria essas manchas em "aquarela". Food fica com a cor que tem.
         if (kind != JobKind.FOOD) step("acabamento/crominância") { Engine.shadowChromaInPlace(bmp, session.meta.getProperty("nai.iso")?.toIntOrNull(), cancel) }
+        // Noturno: corrige a deriva de cor da fusão/limpeza em relação ao quadro de referência (limitada a ±15%).
+        if (kind == JobKind.NIGHT) step("acabamento/trava de cor") {
+            val gains = if (replay) plans?.chroma else com.novacamera.s24.core.imaging.ChromaAnchor.Stats.decode(session.meta.getProperty(CHROMA_REF_KEY))?.let { ref ->
+                com.novacamera.s24.core.imaging.ChromaAnchor.stats(Engine.preview(bmp, 384).first)?.let { com.novacamera.s24.core.imaging.ChromaAnchor.gains(ref, it) }
+            }.also { plans?.chroma = it }
+            if (gains != null && (gains[0] != 1f || gains[1] != 1f)) Engine.tilesInPlace(bmp, cancel, if (replay) region else null) { t, _, _, _, _, _, _ ->
+                com.novacamera.s24.core.imaging.ChromaAnchor.applyTile(t, gains) }
+        }
         // Perfil "Contraste": não no Noturno (tom do Noturno mantido por decisão do usuário) nem no Food.
         if (session.meta.getProperty("profile") == "contrast" && kind != JobKind.NIGHT && kind != JobKind.FOOD)
             step("acabamento/perfil") {

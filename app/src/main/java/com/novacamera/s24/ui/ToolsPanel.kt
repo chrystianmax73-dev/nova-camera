@@ -23,8 +23,8 @@ class ToolsPanel(context: Context) : LinearLayout(context) {
         setPadding(dpi(12), dpi(14), dpi(12), dpi(10))
         background = GradientDrawable().apply {
             cornerRadius = dp(26f)
-            setColor(0xF5101B2C.toInt())
-            setStroke(dpi(1), 0x22FFFFFF)
+            setColor(0xB3262628.toInt())
+            setStroke(dpi(1), 0x1FFFFFFF)
         }
         isClickable = true
         addView(TextView(context).apply {

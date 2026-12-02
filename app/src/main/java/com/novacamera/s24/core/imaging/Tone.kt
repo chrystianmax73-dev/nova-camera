@@ -86,6 +86,8 @@ data class ToneParams(
         /** Mediana-alvo da foto comum com pouca luz (o Noturno vai a 0,42; aqui mais contido). */
         const val LOW_LIGHT_TARGET = 0.28f
         private const val LOW_LIGHT_MAX_EV = 1.0f
+        private const val LOW_LIGHT_SHADOW_SHARE = 0.5f
+        private const val LOW_LIGHT_SHADOW_MAX_EV = 0.5f
 
         /**
          * Foto comum (Foto, tele, HDR, Retrato) com ISO alto e cena escura: clareia os meios-tons como o
@@ -100,7 +102,9 @@ data class ToneParams(
             val headroom = ln(0.9f / max(p95, 0.05f)) / ln(2f)
             val lift = min(min(need, headroom), LOW_LIGHT_MAX_EV) * fade
             if (lift < 0.1f) return null
-            return ToneParams(shadowLiftEv = 0f, highlightCompression = 0f, blackLevel = 0f, midLiftEv = lift)
+            // Sombras com ISO alto: um pouco de luz nas partes escuras (mesa e parede na 5× saíam pretas, 0,03,
+            // enquanto S25/iPhone/Pura mantêm o piso em 0,02–0,07). Metade do levantamento dos meios-tons, até 0,5 EV.
+            return ToneParams(shadowLiftEv = min(lift * LOW_LIGHT_SHADOW_SHARE, LOW_LIGHT_SHADOW_MAX_EV), highlightCompression = 0f, blackLevel = 0f, midLiftEv = lift)
         }
 
         fun contrastProfile(darkChannel: Float, medianLuma: Float = 0.5f): ToneParams {

@@ -7,8 +7,12 @@ package com.novacamera.s24.core.imaging
  * (detalhe) fica intacta e meios-tons e claros não mudam.
  */
 object ShadowChroma {
-    /** Intensidade pelo ISO: nada até 800, máxima (0,8) a partir de 3200. */
-    fun strengthFor(iso: Int?): Float = if (iso == null) 0f else ((iso - 800) / 2400f).coerceIn(0f, 1f) * 0.8f
+    /**
+     * Intensidade pelo ISO: nada até 800, máxima (0,92) a partir de 2000. Antes subia até 3200 e parava em 0,8:
+     * a 5× em ISO ~2050 (foto da mesa, 28/11) sobrava ~58% da cor falsa e a sombra saía roxa (B/G 1,81), quando
+     * o iPhone 17, o Pura 80 e o S25 deixam o preto neutro (sombras sem cor, medido em 32 fotos de referência).
+     */
+    fun strengthFor(iso: Int?): Float = if (iso == null) 0f else ((iso - 800) / 1200f).coerceIn(0f, 1f) * 0.92f
 
     /**
      * Peso pela luminância (0..1, sRGB): sombra profunda inteira até 0,04, some até 0,12. (Até 0,25

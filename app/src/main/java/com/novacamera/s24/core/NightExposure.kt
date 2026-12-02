@@ -16,7 +16,12 @@ object NightExposure {
     /** A noite fica um pouco mais clara já na captura (luz real, não ganho digital). */
     const val BOOST_EV = 0.5f
     /** Tremido tolerado por quadro, em pixels da foto de 12 MP (a fusão alinha o resto). */
-    private const val BLUR_BUDGET_PX = 2f
+    /** Foto do dono (01/12, 1×, mão): 1/8 s (125 ms) saiu mole e 1/14 s (71 ms) nítida; com 2 px o limite a 1× chegava a ~125 ms. */
+    const val BLUR_BUDGET_PX = 1.2f
+    /** Apoiado (tripé/mesa): o orçamento anterior de 2 px, que dá quadros de até 1 s. */
+    const val STEADY_BUDGET_PX = 2f
+    /** Teste (0.37.1): a Samsung fotografou a mesma cena com 1/8 s e ISO 320; o app ficava em 1/30 s e ISO 1199. */
+    const val LONG_BUDGET_PX = 4f
     /** Quanto a OIS reduz o tremido da mão (conservador). */
     private const val OIS_GAIN = 4f
     /** Sensor parado (apoiado): o giroscópio ainda mede ruído próprio. */
@@ -39,14 +44,24 @@ object NightExposure {
      * Tempo máximo por quadro sem tremido visível. [gyroRms] em rad/s (null = sem giroscópio:
      * assume mão comum); [zoom] equivalente (a tele amplia o tremido).
      */
-    fun maxFrameNs(gyroRms: Float?, zoom: Float, ois: Boolean): Long {
+    fun maxFrameNs(gyroRms: Float?, zoom: Float, ois: Boolean, budgetPx: Float = BLUR_BUDGET_PX): Long {
         val w = max(gyroRms ?: 0.03f, GYRO_FLOOR)
         val focal = MAIN_FOCAL_PX * zoom.coerceAtLeast(0.5f)
-        val seconds = BLUR_BUDGET_PX * (if (ois) OIS_GAIN else 1f) / (w * focal)
+        val seconds = budgetPx * (if (ois) OIS_GAIN else 1f) / (w * focal)
         return (seconds * 1e9).roundToLong().coerceIn(1_000_000L, if (steady(gyroRms)) STEADY_MAX_FRAME_NS else MAX_FRAME_NS)
     }
 
     fun steady(gyroRms: Float?) = gyroRms != null && gyroRms < 0.012f
+
+    /**
+     * Orçamento de tremido por quadro. "Quadros mais longos" ([LONG_BUDGET_PX]) só vale com o aparelho apoiado: na mão, a mesma
+     * exposição de 1/8 s saiu mole (energia de bordas −25%, texto ilegível, 1×) e apoiada saiu nítida (35,0 contra 26,4; 01/12).
+     */
+    fun budgetFor(longFrames: Boolean, gyroRms: Float?): Float = when {
+        !steady(gyroRms) -> BLUR_BUDGET_PX
+        longFrames -> LONG_BUDGET_PX
+        else -> STEADY_BUDGET_PX
+    }
 
     /**
      * Null quando não há ganho (cena clara, ou o automático já usa um tempo perto do limite):
@@ -61,6 +76,8 @@ object NightExposure {
         if (aeIso < 400) return null
         val light = aeIso.toDouble() * aeExposureNs * 2.0.pow(BOOST_EV.toDouble())
         val limit = min(maxFrameNs, exposureMaxNs)
+        // Quando o limite de tremido fica abaixo do tempo do AE, o plano NÃO troca o AE por quadros mais curtos: a 0.38.12 fez isso
+        // (5×: 1/50 s, ISO 3187) e a foto saiu escura, com grão e cor roxa — plano manual liga AE desligado e trava de AWB.
         if (limit < aeExposureNs * 1.4) return null
         var exp = min(limit.toDouble(), light / isoMin)
         val iso = (light / exp).roundToInt().coerceIn(isoMin, isoMax)
