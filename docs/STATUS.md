@@ -1,3 +1,11 @@
+# 0.38.15 — Diagnóstico: RAW por lente física (Claude; branch `ccr-7443eaac-tqygyg`)
+
+| Item | Detalhe |
+|---|---|
+| **Mudou** | Em "Lentes físicas sob este ID" o Diagnóstico passa a trazer, por lente (IDs 2, 5, 6 e 7): `RAW (lente física): capacidade=sim/não · RAW_SENSOR máx.=… ` e a nota de que o recorte do zoom não é garantido no RAW. Só diagnóstico; a captura não mudou. |
+| **Por quê** | Pro com RAW a 5×, foto do dono (01/12 21:11): `NOVA_…211133_811.dng` (25,00 MB) e `.jpg` lado a lado, mas a miniatura/prévia do DNG mostra a **sala inteira (campo do sensor principal)**, enquanto o JPEG mostra as garrafas a 5×. O fluxo RAW não acompanhou o zoom nem a lente. Uma fusão em RAW só ajuda no 5× se o RAW vier da lente 7. |
+| **Não verificado** | O DNG em si (o dono mandou uma prévia, não o arquivo): distância focal/dimensões não confirmadas. Se a lente 7 entrega RAW a apps de terceiros: falta o Diagnóstico desta versão. |
+
 # 0.38.14 — Ganho de brilho na prévia do Noturno (shader) (Claude; branch `ccr-7443eaac-tqygyg`)
 
 | Item | Detalhe |

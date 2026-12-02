@@ -71,6 +71,7 @@ object CameraDiagnostics {
                                     "sensor ${pc.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)}")
                                 appendLine("    " + resolutionVerdict(pc).replace("\n", "\n    "))
                                 appendLine("    " + lowLight(pc))
+                                appendLine("    " + rawLine(pc))
                             }
                         }
                     }
@@ -244,6 +245,22 @@ private fun lowLight(c: CameraCharacteristics): String {
         " · relógio $ts · OIS dados ${ois ?: "—"}"
 }
 
+
+/**
+ * RAW desta lente física: o DNG do Pro a 5× saiu da sala inteira (sensor principal, sem o recorte do zoom), então a fusão em RAW
+ * só serve se a própria lente de 5× entregar RAW a apps de terceiros. Mostra a capacidade anunciada e os tamanhos RAW_SENSOR.
+ */
+private fun rawLine(c: CameraCharacteristics): String {
+    val caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.toList().orEmpty()
+    val hasRaw = CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_RAW in caps
+    val sizes = runCatching {
+        c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.getOutputSizes(ImageFormat.RAW_SENSOR)
+            ?.maxByOrNull { it.width.toLong() * it.height }
+    }.getOrNull()
+    return "RAW (lente física): capacidade=${if (hasRaw) "sim" else "não"} · RAW_SENSOR máx.=${sizes?.let { "${it.width}×${it.height}" } ?: "não anunciado"}" +
+        " · recorte do zoom no RAW: não garantido (DNG do Pro a 5× veio com o campo inteiro)"
+}
+
 /** Extensões de GPU que o vídeo noturno em HDR (HLG 10 bits) precisa; contexto EGL descartável. */
 fun gpuVideoSupport(): String = runCatching {
     val d = android.opengl.EGL14.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY)
@@ -279,5 +296,3 @@ object BuildConfigInfo {
     }.getOrDefault("?")
 
 }
-
-
